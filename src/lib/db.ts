@@ -1,7 +1,10 @@
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import Database from "@tauri-apps/plugin-sql";
+import { BUILTIN_CATEGORY_IDS } from "./types";
 import type {
+  Category,
+  CategoryInput,
   Client,
   ClientInput,
   InboxItem,
@@ -228,14 +231,91 @@ export async function deleteClient(id: number): Promise<void> {
   await db.execute("DELETE FROM clients WHERE id = $1", [id]);
 }
 
+// ---------- Categories ----------
+
+type RawCategory = Omit<Category, "is_builtin"> & { is_builtin: number };
+
+export async function getCategories(): Promise<Category[]> {
+  const db = await getDb();
+  const rows = await db.select<RawCategory[]>(
+    `SELECT cat.*, cat.builtin AS is_builtin,
+       (SELECT COUNT(*) FROM projects p WHERE p.category_id = cat.id) AS project_count
+     FROM categories cat
+     ORDER BY cat.builtin DESC, cat.name COLLATE NOCASE`
+  );
+  return rows.map((row) => ({ ...row, is_builtin: row.is_builtin === 1 }));
+}
+
+/** Returns the new category's id. Names are unique regardless of case (enforced by the index too). */
+export async function addCategory(input: CategoryInput): Promise<number> {
+  const db = await getDb();
+  const result = await db.execute("INSERT INTO categories (name, description) VALUES ($1, $2)", [
+    input.name.trim(),
+    input.description.trim(),
+  ]);
+  return result.lastInsertId!;
+}
+
+export async function updateCategory(id: number, input: CategoryInput): Promise<void> {
+  const db = await getDb();
+  await db.execute("UPDATE categories SET name = $1, description = $2 WHERE id = $3", [
+    input.name.trim(),
+    input.description.trim(),
+    id,
+  ]);
+}
+
+/**
+ * Deletes a custom category. Its projects and templates move to Personal instead of being deleted;
+ * the returned Undo puts the category back with its id and restores every assignment.
+ */
+export async function deleteCategory(id: number): Promise<Undo> {
+  const db = await getDb();
+  const [row] = await db.select<{ id: number; key: string | null; builtin: number }[]>(
+    "SELECT id, key, builtin FROM categories WHERE id = $1",
+    [id]
+  );
+  if (!row) throw new Error("That category no longer exists");
+  if (row.builtin === 1 || row.key !== null) throw new Error("The built-in categories can't be deleted");
+  const [category] = await db.select<Record<string, unknown>[]>("SELECT * FROM categories WHERE id = $1", [id]);
+  const projects = await db.select<{ id: number }[]>("SELECT id FROM projects WHERE category_id = $1", [id]);
+  const templates = await db.select<{ id: number }[]>("SELECT id FROM project_templates WHERE category_id = $1", [id]);
+  const personal = BUILTIN_CATEGORY_IDS.personal;
+  await db.execute("UPDATE projects SET category_id = $2 WHERE category_id = $1", [id, personal]);
+  await db.execute("UPDATE project_templates SET category_id = $2 WHERE category_id = $1", [id, personal]);
+  await db.execute("DELETE FROM categories WHERE id = $1", [id]);
+  return async () => {
+    const columns = Object.keys(category);
+    const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
+    await db.execute(
+      `INSERT INTO categories (${columns.join(", ")}) VALUES (${placeholders})`,
+      columns.map((c) => category[c])
+    );
+    for (const project of projects) {
+      await db.execute("UPDATE projects SET category_id = $1 WHERE id = $2", [id, project.id]);
+    }
+    for (const template of templates) {
+      await db.execute("UPDATE project_templates SET category_id = $1 WHERE id = $2", [id, template.id]);
+    }
+  };
+}
+
+/** Client projects are the ones whose category has the built-in key, even if it was renamed. */
+export async function isClientCategory(categoryId: number): Promise<boolean> {
+  const db = await getDb();
+  const rows = await db.select<{ key: string | null }[]>("SELECT key FROM categories WHERE id = $1", [categoryId]);
+  return rows[0]?.key === "client";
+}
+
 // ---------- Projects ----------
 
 const PROJECT_SELECT = `
-  SELECT p.*, c.name AS client_name,
+  SELECT p.*, c.name AS client_name, cat.name AS category_name, cat.key AS category_key,
     (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.stashed_at IS NULL) AS task_count,
     (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.stashed_at IS NULL AND t.is_done = 0) AS open_task_count
   FROM projects p
-  LEFT JOIN clients c ON c.id = p.client_id`;
+  LEFT JOIN clients c ON c.id = p.client_id
+  LEFT JOIN categories cat ON cat.id = p.category_id`;
 
 export async function getProjects(): Promise<Project[]> {
   const db = await getDb();
@@ -250,11 +330,11 @@ export async function getProject(id: number): Promise<Project | null> {
   return rows[0] ?? null;
 }
 
-/** Values in column order: type, client_id, name, description, status, deadline, color, local_path. */
-function projectValues(input: ProjectInput) {
+/** Values in column order: category_id, client_id, name, description, status, deadline, color, local_path. */
+async function projectValues(input: ProjectInput) {
   return [
-    input.type,
-    input.type === "client" ? input.client_id : null, // only client projects have a client
+    input.category_id,
+    (await isClientCategory(input.category_id)) ? input.client_id : null,
     input.name.trim(),
     input.description.trim(),
     input.status,
@@ -268,9 +348,9 @@ function projectValues(input: ProjectInput) {
 export async function addProject(input: ProjectInput): Promise<number> {
   const db = await getDb();
   const result = await db.execute(
-    `INSERT INTO projects (type, client_id, name, description, status, deadline, color, local_path)
+    `INSERT INTO projects (category_id, client_id, name, description, status, deadline, color, local_path)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    projectValues(input)
+    await projectValues(input)
   );
   return result.lastInsertId!;
 }
@@ -278,10 +358,10 @@ export async function addProject(input: ProjectInput): Promise<number> {
 export async function updateProject(id: number, input: ProjectInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `UPDATE projects SET type = $1, client_id = $2, name = $3, description = $4, status = $5,
+    `UPDATE projects SET category_id = $1, client_id = $2, name = $3, description = $4, status = $5,
        deadline = $6, color = $7, local_path = $8
      WHERE id = $9`,
-    [...projectValues(input), id]
+    [...(await projectValues(input)), id]
   );
 }
 
@@ -662,17 +742,21 @@ export const deleteNote = (id: number) => deleteWithUndo("notes", id);
 
 export async function getProjectTemplates(): Promise<ProjectTemplate[]> {
   const db = await getDb();
-  return db.select<ProjectTemplate[]>("SELECT * FROM project_templates ORDER BY name COLLATE NOCASE");
+  return db.select<ProjectTemplate[]>(
+    `SELECT t.*, cat.name AS category_name FROM project_templates t
+     LEFT JOIN categories cat ON cat.id = t.category_id
+     ORDER BY t.name COLLATE NOCASE`
+  );
 }
 
 function templateValues(input: ProjectTemplateInput) {
-  return [input.name.trim(), input.type, input.color, input.description.trim(), input.outline.trim()];
+  return [input.name.trim(), input.category_id, input.color, input.description.trim(), input.outline.trim()];
 }
 
 export async function addProjectTemplate(input: ProjectTemplateInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "INSERT INTO project_templates (name, type, color, description, outline) VALUES ($1, $2, $3, $4, $5)",
+    "INSERT INTO project_templates (name, category_id, color, description, outline) VALUES ($1, $2, $3, $4, $5)",
     templateValues(input)
   );
 }
@@ -680,7 +764,7 @@ export async function addProjectTemplate(input: ProjectTemplateInput): Promise<v
 export async function updateProjectTemplate(id: number, input: ProjectTemplateInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "UPDATE project_templates SET name = $1, type = $2, color = $3, description = $4, outline = $5 WHERE id = $6",
+    "UPDATE project_templates SET name = $1, category_id = $2, color = $3, description = $4, outline = $5 WHERE id = $6",
     [...templateValues(input), id]
   );
 }
@@ -722,6 +806,7 @@ export async function closeDatabase(): Promise<void> {
 }
 
 export const EXPORT_TABLES = [
+  "categories",
   "clients",
   "projects",
   "milestones",

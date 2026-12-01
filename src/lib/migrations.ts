@@ -232,6 +232,65 @@ export const MIGRATIONS: string[] = [
   // v13: person mentioned on a task (an existing client, or a name with an email/phone number).
   // The list is small and only edited with its task, so it is kept as JSON on the task row.
   `ALTER TABLE tasks ADD COLUMN mentions TEXT NOT NULL DEFAULT '[]';`,
+
+  // v14: user-editable project categories. The three old types become the built-in categories with
+  // fixed ids; projects and templates now point at a category row instead of a CHECK-constrained
+  // TEXT type, so both tables have to be rebuilt (SQLite can't drop a constraint in place).
+  `
+  CREATE TABLE IF NOT EXISTS categories (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    key         TEXT,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    builtin     INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_name ON categories(name COLLATE NOCASE);
+  INSERT INTO categories (id, key, name, description, builtin) VALUES
+    (1, 'client', 'Client', '', 1),
+    (2, 'personal', 'Personal', '', 1),
+    (3, 'study', 'Study', '', 1);
+
+  CREATE TABLE projects_new (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id   INTEGER REFERENCES clients(id) ON DELETE CASCADE,
+    category_id INTEGER NOT NULL DEFAULT 2 REFERENCES categories(id) ON DELETE SET DEFAULT,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'on_hold', 'completed')),
+    deadline    TEXT,
+    color       TEXT NOT NULL DEFAULT '#8b5cf6',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    pinned_at   TEXT,
+    local_path  TEXT
+  );
+  INSERT INTO projects_new (id, client_id, category_id, name, description, status, deadline, color, created_at, pinned_at, local_path)
+  SELECT id, client_id,
+    CASE type WHEN 'client' THEN 1 WHEN 'study' THEN 3 ELSE 2 END,
+    name, description, status, deadline, color, created_at, pinned_at, local_path
+  FROM projects;
+  DROP TABLE projects;
+  ALTER TABLE projects_new RENAME TO projects;
+  CREATE INDEX IF NOT EXISTS idx_projects_client ON projects(client_id);
+  CREATE INDEX IF NOT EXISTS idx_projects_category ON projects(category_id);
+
+  CREATE TABLE project_templates_new (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    category_id INTEGER NOT NULL DEFAULT 2 REFERENCES categories(id) ON DELETE SET DEFAULT,
+    color       TEXT NOT NULL DEFAULT '#8b5cf6',
+    description TEXT NOT NULL DEFAULT '',
+    outline     TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  INSERT INTO project_templates_new (id, name, category_id, color, description, outline, created_at)
+  SELECT id, name,
+    CASE type WHEN 'client' THEN 1 WHEN 'study' THEN 3 ELSE 2 END,
+    color, description, outline, created_at
+  FROM project_templates;
+  DROP TABLE project_templates;
+  ALTER TABLE project_templates_new RENAME TO project_templates;
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { addInboxItem, addProject, addTask, getClients, getProjects } from "$lib/db";
+  import { addInboxItem, addProject, addTask, getCategories, getClients, getProjects } from "$lib/db";
   import { todayString } from "$lib/dates";
   import { notifyInboxChanged } from "$lib/inbox.svelte";
   import {
@@ -22,7 +22,7 @@
   } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { toast } from "$lib/toast.svelte";
-  import { MISC_LABEL, type Project } from "$lib/types";
+  import { MISC_LABEL, validCategoryId, type Category, type Project } from "$lib/types";
   import FilterPills from "./FilterPills.svelte";
   import Modal from "./Modal.svelte";
   import { emptyProject } from "./ProjectForm.svelte";
@@ -39,6 +39,7 @@
 
   let text = $state("");
   let projects = $state<Project[]>([]);
+  let categories = $state<Category[]>([]);
   /** The task's project; null for a Misc task. */
   let projectId = $state<number | null>(null);
 
@@ -49,8 +50,9 @@
   $effect(() => {
     if (!quickAdd.open) return;
     text = "";
-    getProjects().then((all) => {
+    Promise.all([getProjects(), getCategories()]).then(([all, cats]) => {
       projects = all.filter((p) => p.status !== "completed" && !isArchived(p));
+      categories = cats;
       projectId = defaultProjectId(projects);
       fitProject();
     });
@@ -108,12 +110,13 @@
       notifyDataChanged();
       toast.success(`Task added to ${MISC_LABEL}`, { action: { label: "Open", run: () => goto("/misc") } });
     } else {
-      // A client project needs a client: the first one, or a personal project when there is none.
+      // A client project needs a client: the first one, or a personal category when there is none.
       const draft = { ...emptyProject(), name: value };
-      if (draft.type === "client") {
+      draft.category_id = validCategoryId(draft.category_id, categories);
+      if (categories.find((c) => c.id === draft.category_id)?.key === "client") {
         const [client] = await getClients();
         if (client) draft.client_id = client.id;
-        else draft.type = "personal";
+        else draft.category_id = categories.find((c) => c.key === "personal")?.id ?? draft.category_id;
       }
       const id = await addProject(draft);
       close();

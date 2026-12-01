@@ -9,10 +9,10 @@
   import Icon from "$lib/components/Icon.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
-  import Tabs from "$lib/components/Tabs.svelte";
   import {
     addProjectTemplate,
     deleteProjectTemplate,
+    getCategories,
     getMilestones,
     getProjects,
     getProjectTemplates,
@@ -24,8 +24,8 @@
   import { toast } from "$lib/toast.svelte";
   import {
     PROJECT_COLORS,
-    PROJECT_TYPES,
-    TYPE_LABELS,
+    validCategoryId,
+    type Category,
     type Project,
     type ProjectTemplate,
     type ProjectTemplateInput,
@@ -33,12 +33,14 @@
 
   let templates = $state<ProjectTemplate[]>([]);
   let projects = $state<Project[]>([]);
+  let categories = $state<Category[]>([]);
   let loaded = $state(false);
 
   async function load() {
-    const [t, p] = await Promise.all([getProjectTemplates(), getProjects()]);
+    const [t, p, c] = await Promise.all([getProjectTemplates(), getProjects(), getCategories()]);
     templates = t;
     projects = p;
+    categories = c;
     loaded = true;
   }
 
@@ -49,7 +51,13 @@
   let draft = $state<ProjectTemplateInput>(blank());
 
   function blank(): ProjectTemplateInput {
-    return { name: "", type: settings.default_project_type, color: PROJECT_COLORS[0], description: "", outline: "" };
+    return {
+      name: "",
+      category_id: validCategoryId(settings.default_category_id, categories),
+      color: PROJECT_COLORS[0],
+      description: "",
+      outline: "",
+    };
   }
 
   function openNew(values: ProjectTemplateInput = blank()) {
@@ -60,7 +68,7 @@
 
   function openEdit(t: ProjectTemplate) {
     editingId = t.id;
-    draft = { name: t.name, type: t.type, color: t.color, description: t.description, outline: t.outline };
+    draft = { name: t.name, category_id: t.category_id, color: t.color, description: t.description, outline: t.outline };
     formOpen = true;
   }
 
@@ -73,7 +81,7 @@
     const [milestones, tasks] = await Promise.all([getMilestones(project.id), getTasks(project.id)]);
     openNew({
       name: project.name,
-      type: project.type,
+      category_id: project.category_id,
       color: project.color,
       description: project.description,
       outline: outlineFromProject(milestones, tasks),
@@ -97,8 +105,6 @@
       await load();
     });
   }
-
-  const typeOptions = PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }));
 </script>
 
 <div class="space-y-2">
@@ -109,7 +115,7 @@
           <ProjectDot color={t.color} />
           <button type="button" class="min-w-0 flex-1 cursor-pointer text-left" onclick={() => openEdit(t)}>
             <p class="truncate text-sm text-fg">{t.name}</p>
-            <p class="truncate text-xs text-faint">{TYPE_LABELS[t.type]} · {describeOutline(t.outline)}</p>
+            <p class="truncate text-xs text-faint">{t.category_name ?? "Category"} · {describeOutline(t.outline)}</p>
           </button>
           <div class="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
             <button type="button" class="icon-btn" aria-label="Edit template" title="Edit" onclick={() => openEdit(t)}>
@@ -160,10 +166,13 @@
   <Field label="Name" error={draft.name.trim() ? null : "Give the template a name"}>
     <input class="input" bind:value={draft.name} required data-autofocus placeholder="e.g. Website for a client" />
   </Field>
-  <div>
-    <span class="mb-1 block text-xs font-medium text-muted">Project type</span>
-    <Tabs options={typeOptions} bind:value={draft.type} label="Project type" />
-  </div>
+  <Field label="Category" for="template-category">
+    <select id="template-category" class="input" bind:value={draft.category_id}>
+      {#each categories as category (category.id)}
+        <option value={category.id}>{category.name}</option>
+      {/each}
+    </select>
+  </Field>
   <ColorPicker bind:value={draft.color} />
   <Field label="Description">
     <textarea class="input" rows="2" bind:value={draft.description}></textarea>

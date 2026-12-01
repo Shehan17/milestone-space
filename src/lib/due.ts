@@ -4,7 +4,7 @@
  */
 import type { IconName } from "./components/Icon.svelte";
 import type { Milestone, Project, Task } from "./types";
-import { inShownProject, MISC_COLOR, MISC_LABEL, TYPE_LABELS } from "./types";
+import { inShownProject, MISC_COLOR, MISC_LABEL } from "./types";
 
 export type DueKind = "Task" | "Milestone" | "Project";
 
@@ -32,7 +32,7 @@ export function dueItems(projects: Project[], milestones: Milestone[], tasks: Ta
         kind: "Project",
         title: p.name,
         href: `/projects/${p.id}`,
-        context: p.client_name ?? TYPE_LABELS[p.type],
+        context: p.client_name ?? p.category_name ?? "Project",
         color: p.color,
         date: p.deadline!,
       })),

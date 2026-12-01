@@ -9,3 +9,4 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /docs/md/feture.md
+/docs/md/how-data-is-stored.md

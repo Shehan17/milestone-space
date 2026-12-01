@@ -16,6 +16,7 @@
   import TemplateManager from "$lib/components/settings/TemplateManager.svelte";
   import TimeSelect from "$lib/components/settings/TimeSelect.svelte";
   import { appPaths } from "$lib/backup.svelte";
+  import { getCategories } from "$lib/db";
   import { formatDate } from "$lib/dates";
   import { inQuietHours, sendTestNotification } from "$lib/notifications";
   import {
@@ -33,7 +34,7 @@
   } from "$lib/settings.svelte";
   import { ACCENTS, THEMES, applyAppearance, getTheme, setTheme, type Theme, type ThemeId } from "$lib/theme";
   import { toast } from "$lib/toast.svelte";
-  import { PRIORITIES, PRIORITY_LABELS, PROJECT_TYPES, TYPE_LABELS } from "$lib/types";
+  import { PRIORITIES, PRIORITY_LABELS, validCategoryId, type Category } from "$lib/types";
 
   const isDev = import.meta.env.DEV;
   const GITHUB_URL = "https://github.com/Shehan17/milestone-space";
@@ -55,11 +56,14 @@
   let autostart = $state(false);
   let version = $state("");
   let databasePath = $state("");
+  let categories = $state<Category[]>([]);
 
   onMount(async () => {
     if (!isDev) autostart = await isEnabled();
     version = await getVersion();
     databasePath = (await appPaths()).database;
+    categories = await getCategories();
+    settings.default_category_id = validCategoryId(settings.default_category_id, categories);
   });
 
   async function toggleAutostart() {
@@ -139,7 +143,7 @@
 
   // ----- Projects and tasks -----
 
-  const typeOptions = PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }));
+  let categoryOptions = $derived(categories.map((c) => ({ value: c.id, label: c.name })));
   const priorityOptions = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }));
   const completedOptions = [
     { value: "show" as const, label: "Keep in the list" },
@@ -514,8 +518,12 @@
         </SettingsCard>
       {:else if section === "projects"}
         <SettingsCard>
-          <SettingRow label="Default project type" description="For new projects.">
-            <Tabs options={typeOptions} bind:value={settings.default_project_type} label="Default project type" />
+          <SettingRow label="Default category" description="For new projects. Manage them on the Categories page.">
+            <select class="input" bind:value={settings.default_category_id} aria-label="Default category">
+              {#each categoryOptions as option (option.value)}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </select>
           </SettingRow>
           <SettingRow label="Default task priority" description="For new tasks.">
             <Tabs options={priorityOptions} bind:value={settings.default_priority} label="Default task priority" />

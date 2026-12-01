@@ -29,6 +29,7 @@
     deleteMilestone,
     deleteProject,
     deleteTask,
+    getCategories,
     getClients,
     getMilestones,
     getProject,
@@ -55,7 +56,8 @@
   import { toast } from "$lib/toast.svelte";
   import {
     STATUS_LABELS,
-    TYPE_LABELS,
+    validCategoryId,
+    type Category,
     type Client,
     type Milestone,
     type MilestoneInput,
@@ -74,10 +76,17 @@
   /** Tasks parked in this project's stash: shown only in the Stash section of the Tasks tab. */
   let stashed = $state<Task[]>([]);
   let clients = $state<Client[]>([]);
+  let categories = $state<Category[]>([]);
   let loaded = $state(false);
 
   async function load(id: number) {
-    const [p, m, t, st] = await Promise.all([getProject(id), getMilestones(id), getTasks(id), getStashedTasks(id)]);
+    const [p, m, t, st, cats] = await Promise.all([
+      getProject(id),
+      getMilestones(id),
+      getTasks(id),
+      getStashedTasks(id),
+      getCategories(),
+    ]);
     if (id !== project?.id) {
       // Another project: its own tab and view, and no filter carried over.
       tab = readTab(id);
@@ -90,6 +99,7 @@
     milestones = m;
     tasks = t;
     stashed = st;
+    categories = cats;
     loaded = true;
   }
 
@@ -221,7 +231,7 @@
     if (!project) return;
     clients = await getClients();
     projectDraft = {
-      type: project.type,
+      category_id: validCategoryId(project.category_id, categories),
       client_id: project.client_id,
       name: project.name,
       description: project.description,
@@ -235,7 +245,8 @@
 
   async function saveProject() {
     if (!projectDraft.name.trim()) return;
-    if (projectDraft.type === "client" && projectDraft.client_id === null) return;
+    if (categories.find((c) => c.id === projectDraft.category_id)?.key === "client" && projectDraft.client_id === null)
+      return;
     await updateProject(projectId, projectDraft);
     projectFormOpen = false;
     toast.success("Project saved");
@@ -452,7 +463,7 @@
     {#snippet meta()}
       <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui text-muted">
         <span class="truncate">
-          {TYPE_LABELS[project!.type]}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
+          {project!.category_name ?? "Project"}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
         </span>
         <span aria-hidden="true">·</span>
         <span class={project!.status === "active" ? "text-accent-text" : ""}>{STATUS_LABELS[project!.status]}</span>
@@ -900,7 +911,7 @@
   }}
   deleteLabel="Delete project"
 >
-  <ProjectForm bind:values={projectDraft} bind:clients />
+  <ProjectForm bind:values={projectDraft} bind:clients {categories} />
 </Modal>
 
 <Modal

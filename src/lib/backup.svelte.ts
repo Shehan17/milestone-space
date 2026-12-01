@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { backupDatabaseTo, closeDatabase, getAllData, getProjects, getStashedTasks, getTasks } from "./db";
 import { settings, updateSettings } from "./settings.svelte";
-import { STATUS_LABELS, TASK_STATUS_LABELS, PRIORITY_LABELS, TYPE_LABELS } from "./types";
+import { STATUS_LABELS, TASK_STATUS_LABELS, PRIORITY_LABELS } from "./types";
 
 export interface AppPaths {
   data_dir: string;
@@ -140,10 +140,10 @@ export async function exportTasksCsv(): Promise<string | null> {
 export async function exportProjectsCsv(): Promise<string | null> {
   const projects = await getProjects();
   const csv = toCsv(
-    ["Name", "Type", "Client", "Status", "Deadline", "Open tasks", "All tasks", "Description", "Folder", "Created"],
+    ["Name", "Category", "Client", "Status", "Deadline", "Open tasks", "All tasks", "Description", "Folder", "Created"],
     projects.map((p) => [
       p.name,
-      TYPE_LABELS[p.type],
+      p.category_name,
       p.client_name,
       STATUS_LABELS[p.status],
       p.deadline,

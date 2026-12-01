@@ -70,6 +70,7 @@ const GO_TO: Record<string, string> = {
   p: "/projects",
   a: "/tasks",
   m: "/misc",
+  k: "/categories",
   c: "/clients",
   s: "/settings",
 };
@@ -153,6 +154,7 @@ export const shortcutGroups = (): { title: string; items: ShortcutInfo[] }[] => 
       { keys: [["G", "P"]], label: "Projects" },
       { keys: [["G", "A"]], label: "All tasks" },
       { keys: [["G", "M"]], label: "Misc" },
+      { keys: [["G", "K"]], label: "Categories" },
       { keys: [["G", "C"]], label: "Clients" },
       { keys: [["G", "S"]], label: "Settings" },
     ],

@@ -1,17 +1,12 @@
 export type ProjectStatus = "active" | "on_hold" | "completed";
-export type ProjectType = "client" | "personal" | "study";
 export type Priority = "low" | "medium" | "high";
 export type TaskStatus = "todo" | "in_progress" | "done";
 
 export const PROJECT_STATUSES: ProjectStatus[] = ["active", "on_hold", "completed"];
-export const PROJECT_TYPES: ProjectType[] = ["client", "personal", "study"];
 export const PRIORITIES: Priority[] = ["high", "medium", "low"];
 
-export const TYPE_LABELS: Record<ProjectType, string> = {
-  client: "Client",
-  personal: "Personal",
-  study: "Study",
-};
+/** The three built-in categories are seeded with these ids by migration v14. */
+export const BUILTIN_CATEGORY_IDS = { client: 1, personal: 2, study: 3 } as const;
 
 /** Preset project colors. The project form also allows a custom color. */
 export const PROJECT_COLORS = [
@@ -90,9 +85,30 @@ export interface Client extends ClientInput {
   project_count: number;
 }
 
+/** A project category, editable on the Categories page. */
+export interface CategoryInput {
+  name: string;
+  description: string;
+}
+
+export interface Category extends CategoryInput {
+  id: number;
+  /** "client", "personal" or "study" for the built-ins; null for user-added categories. */
+  key: string | null;
+  is_builtin: boolean;
+  project_count: number;
+  created_at: string;
+}
+
+/** Keeps a saved category id usable after its category was deleted. */
+export function validCategoryId(id: number, categories: Pick<Category, "id" | "key">[]): number {
+  if (categories.some((c) => c.id === id)) return id;
+  return categories.find((c) => c.key === "personal")?.id ?? categories[0]?.id ?? id;
+}
+
 export interface ProjectInput {
-  type: ProjectType;
-  /** Only used when type is "client"; saved as NULL otherwise. */
+  category_id: number;
+  /** Only used for the built-in Client category; saved as NULL otherwise. */
   client_id: number | null;
   name: string;
   description: string;
@@ -110,6 +126,9 @@ export interface Project extends ProjectInput {
   /** When the project was pinned to the Today page; null when not pinned. */
   pinned_at: string | null;
   client_name: string | null;
+  /** Joined from the categories table by PROJECT_SELECT. */
+  category_name: string | null;
+  category_key: string | null;
   task_count: number;
   open_task_count: number;
 }
@@ -174,10 +193,10 @@ export interface InboxItem {
   created_at: string;
 }
 
-/** A starting point for new projects: its type, color and description, plus milestones and tasks. */
+/** A starting point for new projects: its category, color and description, plus milestones and tasks. */
 export interface ProjectTemplateInput {
   name: string;
-  type: ProjectType;
+  category_id: number;
   color: string;
   description: string;
   /** "# Milestone" and "- Task" lines, see templates.ts. */
@@ -186,6 +205,7 @@ export interface ProjectTemplateInput {
 
 export interface ProjectTemplate extends ProjectTemplateInput {
   id: number;
+  category_name: string | null;
   created_at: string;
 }
 

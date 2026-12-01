@@ -2,10 +2,10 @@
   import { settings } from "$lib/settings.svelte";
   import { PROJECT_COLORS, type ProjectInput } from "$lib/types";
 
-  /** A blank project with the default type from Settings. */
+  /** A blank project with the default category from Settings. */
   export function emptyProject(): ProjectInput {
     return {
-      type: settings.default_project_type,
+      category_id: settings.default_category_id,
       client_id: null,
       name: "",
       description: "",
@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-  import { PROJECT_STATUSES, PROJECT_TYPES, STATUS_LABELS, TYPE_LABELS, type ProjectType } from "$lib/types";
+  import { PROJECT_STATUSES, STATUS_LABELS, validCategoryId, type Category } from "$lib/types";
   import { open } from "@tauri-apps/plugin-dialog";
   import { addClient, getClients } from "$lib/db";
   import { toast } from "$lib/toast.svelte";
@@ -31,16 +31,27 @@
   let {
     values = $bindable(),
     clients = $bindable(),
-  }: { values: ProjectInput; clients: { id: number; name: string }[] } = $props();
+    categories,
+  }: { values: ProjectInput; clients: { id: number; name: string }[]; categories: Category[] } = $props();
 
   const uid = $props.id();
 
-  const typeOptions = PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }));
   const statusOptions = PROJECT_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
-  function onTypeChange(type: ProjectType) {
+  let selectedCategory = $derived(categories.find((c) => c.id === values.category_id) ?? null);
+  let isClientCategory = $derived(selectedCategory?.key === "client");
+
+  // A saved default category may have been deleted since it was chosen.
+  $effect(() => {
+    if (categories.length) values.category_id = validCategoryId(values.category_id, categories);
+  });
+
+  function onCategoryChange(id: number) {
+    values.category_id = id;
+    const clientCategory = categories.find((c) => c.id === id)?.key === "client";
     // Pick a client automatically so a client project is never saved without one.
-    if (type === "client" && values.client_id === null) values.client_id = clients[0]?.id ?? null;
+    if (clientCategory && values.client_id === null) values.client_id = clients[0]?.id ?? null;
+    if (!clientCategory) values.client_id = null;
   }
 
   async function browseFolder() {
@@ -82,11 +93,22 @@
   <input class="input" bind:value={values.name} required data-autofocus placeholder="e.g. Website redesign" />
 </Field>
 
-<!-- Type and status share a row (they wrap in a narrow dialog). -->
+<!-- Category is a dropdown, so it grows with the categories added on the Categories page. -->
 <div class="flex flex-wrap gap-x-4 gap-y-4">
-  <div>
-    <span class="mb-1 block text-xs font-medium text-muted">Type</span>
-    <Tabs options={typeOptions} bind:value={values.type} onchange={onTypeChange} label="Project type" />
+  <div class="min-w-48 flex-1">
+    <Field label="Category" for="{uid}-category" hint={selectedCategory?.description || undefined}>
+      <select
+        id="{uid}-category"
+        class="input"
+        value={values.category_id}
+        onchange={(event) => onCategoryChange(Number(event.currentTarget.value))}
+      >
+        {#each categories as category (category.id)}
+          <option value={category.id}>{category.name}</option>
+        {/each}
+      </select>
+    </Field>
+    <a href="/categories" class="link mt-1 inline-block text-xs">Manage categories</a>
   </div>
   <div>
     <span class="mb-1 block text-xs font-medium text-muted">Status</span>
@@ -94,7 +116,7 @@
   </div>
 </div>
 
-{#if values.type === "client"}
+{#if isClientCategory}
   <Field
     label="Client"
     for="{uid}-client"

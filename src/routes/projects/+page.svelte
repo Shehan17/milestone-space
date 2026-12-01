@@ -15,7 +15,15 @@
   import Skeleton from "$lib/components/Skeleton.svelte";
   import StatusBadge from "$lib/components/StatusBadge.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
-  import { addOutlineToProject, addProject, getClients, getProjects, getProjectTemplates, setProjectPinned } from "$lib/db";
+  import {
+    addOutlineToProject,
+    addProject,
+    getCategories,
+    getClients,
+    getProjects,
+    getProjectTemplates,
+    setProjectPinned,
+  } from "$lib/db";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived, settings } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
@@ -24,22 +32,22 @@
   import { toast } from "$lib/toast.svelte";
   import {
     PROJECT_STATUSES,
-    PROJECT_TYPES,
     STATUS_LABELS,
-    TYPE_LABELS,
+    validCategoryId,
+    type Category,
     type Client,
     type Project,
     type ProjectInput,
     type ProjectStatus,
     type ProjectTemplate,
-    type ProjectType,
   } from "$lib/types";
 
   let projects = $state<Project[]>([]);
   let clients = $state<Client[]>([]);
+  let categories = $state<Category[]>([]);
   let templates = $state<ProjectTemplate[]>([]);
   let loaded = $state(false);
-  let typeFilter = $state<ProjectType | "all">("all");
+  let typeFilter = $state<number | "all">("all");
   let statusFilter = $state<ProjectStatus | "all">("all");
 
   // /projects?client=3 (from the Clients page) shows one client's projects.
@@ -52,14 +60,14 @@
   let ofClient = $derived(clientFilter === null ? projects : projects.filter((p) => p.client_id === clientFilter));
   // With "Move to Archive" (Settings), completed projects only show under the Archive tab.
   let listed = $derived(ofClient.filter((p) => !isArchived(p)));
-  let ofType = $derived(typeFilter === "all" ? ofClient : ofClient.filter((p) => p.type === typeFilter));
+  let ofType = $derived(typeFilter === "all" ? ofClient : ofClient.filter((p) => p.category_id === typeFilter));
   let visible = $derived(
     statusFilter === "all" ? ofType.filter((p) => !isArchived(p)) : ofType.filter((p) => p.status === statusFilter)
   );
 
   let typeTabs = $derived([
     { value: "all" as const, label: "All", count: listed.length },
-    ...PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t], count: listed.filter((p) => p.type === t).length })),
+    ...categories.map((c) => ({ value: c.id, label: c.name, count: listed.filter((p) => p.category_id === c.id).length })),
   ]);
 
   // Status counts follow the selected type.
@@ -81,10 +89,12 @@
   }
 
   async function load() {
-    const [p, c, t] = await Promise.all([getProjects(), getClients(), getProjectTemplates()]);
+    const [p, c, cats, t] = await Promise.all([getProjects(), getClients(), getCategories(), getProjectTemplates()]);
     projects = p;
     clients = c;
+    categories = cats;
     templates = t;
+    if (typeFilter !== "all" && !cats.some((cat) => cat.id === typeFilter)) typeFilter = "all";
     loaded = true;
   }
 
@@ -102,24 +112,29 @@
   // Templates (made on the Settings page) fill in the form and add their milestones and tasks.
   let template = $state<ProjectTemplate | null>(null);
 
+  function isClientCategory(id: number) {
+    return categories.find((c) => c.id === id)?.key === "client";
+  }
+
   function useTemplate(t: ProjectTemplate | null) {
     template = t;
     if (!t) return;
-    draft.type = t.type;
+    draft.category_id = validCategoryId(t.category_id, categories);
     draft.color = t.color;
     if (!draft.description.trim()) draft.description = t.description;
-    if (draft.type === "client" && draft.client_id === null) draft.client_id = clients[0]?.id ?? null;
+    if (isClientCategory(draft.category_id) && draft.client_id === null) draft.client_id = clients[0]?.id ?? null;
   }
 
   function openNew() {
     draft = emptyProject();
+    draft.category_id = validCategoryId(draft.category_id, categories);
     template = null;
-    // Start with the type and client that are being viewed.
-    if (typeFilter !== "all") draft.type = typeFilter;
+    // Start with the category and client that are being viewed.
+    if (typeFilter !== "all") draft.category_id = typeFilter;
     if (filterClient) {
-      draft.type = "client";
+      draft.category_id = categories.find((c) => c.key === "client")?.id ?? draft.category_id;
       draft.client_id = filterClient.id;
-    } else if (draft.type === "client") {
+    } else if (isClientCategory(draft.category_id)) {
       draft.client_id = clients[0]?.id ?? null;
     }
     formOpen = true;
@@ -141,7 +156,7 @@
 
   async function save() {
     if (!draft.name.trim()) return;
-    if (draft.type === "client" && draft.client_id === null) return;
+    if (isClientCategory(draft.category_id) && draft.client_id === null) return;
     const id = await addProject(draft);
     if (template) await addOutlineToProject(id, parseOutline(template.outline), settings.default_priority);
     formOpen = false;
@@ -164,7 +179,7 @@
 <div class="page space-y-4.5 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
-      <FilterPills options={typeTabs} bind:value={typeFilter} label="Project type" />
+      <FilterPills options={typeTabs} bind:value={typeFilter} label="Project category" />
       {#if filterClient}
         <span class="pill pill-on pr-1.5">
           <Icon name="clients" size={14} />{filterClient.name}
@@ -198,7 +213,7 @@
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold text-strong">{project.name}</p>
               <p class="truncate text-xs text-faint">
-                {TYPE_LABELS[project.type]}{#if project.client_name}&nbsp;· {project.client_name}{/if}
+                {project.category_name ?? "Project"}{#if project.client_name}&nbsp;· {project.client_name}{/if}
               </p>
             </div>
             <div class="relative flex shrink-0 items-center gap-0.5">
@@ -273,5 +288,5 @@
       </select>
     </Field>
   {/if}
-  <ProjectForm bind:values={draft} bind:clients />
+  <ProjectForm bind:values={draft} bind:clients {categories} />
 </Modal>
