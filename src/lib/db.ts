@@ -179,13 +179,24 @@ async function deleteWithUndo(table: UndoableTable, id: number): Promise<Undo> {
       const found = await db.select<unknown[]>("SELECT 1 FROM milestones WHERE id = $1", [restored.milestone_id]);
       if (found.length === 0) restored.milestone_id = null;
     }
-    const columns = Object.keys(restored);
-    const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
-    await db.execute(
-      `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders})`,
-      columns.map((c) => restored[c])
-    );
+    // Likewise the template's category: it falls back to Personal, as the category's delete would have done.
+    if (table === "project_templates") {
+      const found = await db.select<unknown[]>("SELECT 1 FROM categories WHERE id = $1", [restored.category_id]);
+      if (found.length === 0) restored.category_id = BUILTIN_CATEGORY_IDS.personal;
+    }
+    await insertRow(table, restored);
   };
+}
+
+/** Inserts a row read with SELECT * back as it was (same id and columns). */
+async function insertRow(table: string, row: Record<string, unknown>): Promise<void> {
+  const db = await getDb();
+  const columns = Object.keys(row);
+  const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
+  await db.execute(
+    `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${placeholders})`,
+    columns.map((c) => row[c])
+  );
 }
 
 // ---------- Clients ----------
@@ -224,11 +235,32 @@ export async function addClient(input: ClientInput): Promise<number> {
 export async function updateClient(id: number, input: ClientInput): Promise<void> {
   const db = await getDb();
   await db.execute("UPDATE clients SET name = $1, email = $2 WHERE id = $3", [input.name.trim(), input.email.trim(), id]);
+  // Tasks that mention the client show the new name and email.
+  await rewriteClientMentions(id, "json_set(value, '$.name', $2, '$.contact', $3)", [input.name.trim(), input.email.trim()]);
 }
 
 export async function deleteClient(id: number): Promise<void> {
   const db = await getDb();
+  // Tasks keep mentioning the person, as someone who is no longer a client.
+  await rewriteClientMentions(id, "json_set(value, '$.client_id', NULL)", []);
   await db.execute("DELETE FROM clients WHERE id = $1", [id]);
+}
+
+/**
+ * Replaces each mention of client `clientId` ($1) in tasks.mentions with the SQL `replacement` (`value` is the
+ * mention's JSON object; `params` are $2, $3...). Only tasks that mention the client are written.
+ */
+async function rewriteClientMentions(clientId: number, replacement: string, params: unknown[]): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `UPDATE tasks SET mentions = (
+       SELECT json_group_array(CASE WHEN json_extract(value, '$.client_id') = $1 THEN ${replacement} ELSE json(value) END)
+       FROM json_each(tasks.mentions))
+     WHERE id IN (
+       SELECT t.id FROM tasks t, json_each(CASE WHEN json_valid(t.mentions) THEN t.mentions ELSE '[]' END) m
+       WHERE json_extract(m.value, '$.client_id') = $1)`,
+    [clientId, ...params]
+  );
 }
 
 // ---------- Categories ----------
@@ -266,45 +298,32 @@ export async function updateCategory(id: number, input: CategoryInput): Promise<
 }
 
 /**
- * Deletes a custom category. Its projects and templates move to Personal instead of being deleted;
- * the returned Undo puts the category back with its id and restores every assignment.
+ * Deletes a custom category. Its projects and templates move to Personal instead of being deleted (the
+ * foreign keys' ON DELETE SET DEFAULT does it in the same statement). The returned Undo puts the category back
+ * with its id and moves back the projects and templates that are still in Personal.
  */
 export async function deleteCategory(id: number): Promise<Undo> {
   const db = await getDb();
-  const [row] = await db.select<{ id: number; key: string | null; builtin: number }[]>(
-    "SELECT id, key, builtin FROM categories WHERE id = $1",
-    [id]
-  );
-  if (!row) throw new Error("That category no longer exists");
-  if (row.builtin === 1 || row.key !== null) throw new Error("The built-in categories can't be deleted");
   const [category] = await db.select<Record<string, unknown>[]>("SELECT * FROM categories WHERE id = $1", [id]);
+  if (!category) throw new Error("That category no longer exists");
+  if (category.builtin === 1 || category.key !== null) throw new Error("The built-in categories can't be deleted");
   const projects = await db.select<{ id: number }[]>("SELECT id FROM projects WHERE category_id = $1", [id]);
   const templates = await db.select<{ id: number }[]>("SELECT id FROM project_templates WHERE category_id = $1", [id]);
-  const personal = BUILTIN_CATEGORY_IDS.personal;
-  await db.execute("UPDATE projects SET category_id = $2 WHERE category_id = $1", [id, personal]);
-  await db.execute("UPDATE project_templates SET category_id = $2 WHERE category_id = $1", [id, personal]);
   await db.execute("DELETE FROM categories WHERE id = $1", [id]);
   return async () => {
-    const columns = Object.keys(category);
-    const placeholders = columns.map((_, i) => `$${i + 1}`).join(", ");
-    await db.execute(
-      `INSERT INTO categories (${columns.join(", ")}) VALUES (${placeholders})`,
-      columns.map((c) => category[c])
-    );
-    for (const project of projects) {
-      await db.execute("UPDATE projects SET category_id = $1 WHERE id = $2", [id, project.id]);
-    }
-    for (const template of templates) {
-      await db.execute("UPDATE project_templates SET category_id = $1 WHERE id = $2", [id, template.id]);
+    const taken = await db.select<unknown[]>("SELECT 1 FROM categories WHERE name = $1 COLLATE NOCASE", [category.name]);
+    if (taken.length > 0) throw new Error(`Can't undo: there is a category named “${category.name}” again`);
+    await insertRow("categories", category);
+    // Only those still in Personal: one moved to another category since then stays there.
+    const personal = BUILTIN_CATEGORY_IDS.personal;
+    for (const [table, rows] of [["projects", projects], ["project_templates", templates]] as const) {
+      if (rows.length === 0) continue;
+      await db.execute(
+        `UPDATE ${table} SET category_id = $1 WHERE category_id = $2 AND id IN (${rows.map((r) => Number(r.id)).join(", ")})`,
+        [id, personal]
+      );
     }
   };
-}
-
-/** Client projects are the ones whose category has the built-in key, even if it was renamed. */
-export async function isClientCategory(categoryId: number): Promise<boolean> {
-  const db = await getDb();
-  const rows = await db.select<{ key: string | null }[]>("SELECT key FROM categories WHERE id = $1", [categoryId]);
-  return rows[0]?.key === "client";
 }
 
 // ---------- Projects ----------
@@ -330,11 +349,17 @@ export async function getProject(id: number): Promise<Project | null> {
   return rows[0] ?? null;
 }
 
+/**
+ * Only client projects have a client: the ones whose category has the built-in "client" key, even if it was
+ * renamed. As SQL for client_id, with $1 = category_id and $2 = client_id.
+ */
+const CLIENT_ID_SQL = "CASE WHEN (SELECT key FROM categories WHERE id = $1) = 'client' THEN $2 END";
+
 /** Values in column order: category_id, client_id, name, description, status, deadline, color, local_path. */
-async function projectValues(input: ProjectInput) {
+function projectValues(input: ProjectInput) {
   return [
     input.category_id,
-    (await isClientCategory(input.category_id)) ? input.client_id : null,
+    input.client_id, // kept only for the client category, see CLIENT_ID_SQL
     input.name.trim(),
     input.description.trim(),
     input.status,
@@ -349,8 +374,8 @@ export async function addProject(input: ProjectInput): Promise<number> {
   const db = await getDb();
   const result = await db.execute(
     `INSERT INTO projects (category_id, client_id, name, description, status, deadline, color, local_path)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    await projectValues(input)
+     VALUES ($1, ${CLIENT_ID_SQL}, $3, $4, $5, $6, $7, $8)`,
+    projectValues(input)
   );
   return result.lastInsertId!;
 }
@@ -358,10 +383,10 @@ export async function addProject(input: ProjectInput): Promise<number> {
 export async function updateProject(id: number, input: ProjectInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `UPDATE projects SET category_id = $1, client_id = $2, name = $3, description = $4, status = $5,
+    `UPDATE projects SET category_id = $1, client_id = ${CLIENT_ID_SQL}, name = $3, description = $4, status = $5,
        deadline = $6, color = $7, local_path = $8
      WHERE id = $9`,
-    [...(await projectValues(input)), id]
+    [...projectValues(input), id]
   );
 }
 
@@ -444,14 +469,13 @@ export async function getTasks(projectId?: number): Promise<Task[]> {
     `${TASK_SELECT} ${where}
      ORDER BY t.is_done, t.due_date IS NULL, t.due_date,
        CASE t.priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, t.id`,
-     projectId === undefined ? [] : [projectId]
-   );
-   return toTasks(rows);
+    projectId === undefined ? [] : [projectId]
+  );
+  return toTasks(rows);
 }
 
 /**
  * Values in column order: project_id, milestone_id, title, priority, due_date, status, is_done, mentions.
-
  * A Misc task (no project) keeps only its title, priority and done state.
  */
 function taskValues(input: TaskInput) {
@@ -465,7 +489,7 @@ function taskValues(input: TaskInput) {
     misc ? null : dateOrNull(input.due_date),
     status,
     status === "done" ? 1 : 0, // is_done always follows status
-    mentionsValue(input.mentions),
+    mentionsValue(misc ? [] : input.mentions),
   ];
 }
 

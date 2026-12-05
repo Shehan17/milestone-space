@@ -22,7 +22,7 @@
   } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { toast } from "$lib/toast.svelte";
-  import { MISC_LABEL, validCategoryId, type Category, type Project } from "$lib/types";
+  import { BUILTIN_CATEGORY_IDS, MISC_LABEL, isClientCategory, validCategoryId, type Project } from "$lib/types";
   import FilterPills from "./FilterPills.svelte";
   import Modal from "./Modal.svelte";
   import { emptyProject } from "./ProjectForm.svelte";
@@ -39,7 +39,6 @@
 
   let text = $state("");
   let projects = $state<Project[]>([]);
-  let categories = $state<Category[]>([]);
   /** The task's project; null for a Misc task. */
   let projectId = $state<number | null>(null);
 
@@ -50,9 +49,8 @@
   $effect(() => {
     if (!quickAdd.open) return;
     text = "";
-    Promise.all([getProjects(), getCategories()]).then(([all, cats]) => {
+    getProjects().then((all) => {
       projects = all.filter((p) => p.status !== "completed" && !isArchived(p));
-      categories = cats;
       projectId = defaultProjectId(projects);
       fitProject();
     });
@@ -111,12 +109,14 @@
       toast.success(`Task added to ${MISC_LABEL}`, { action: { label: "Open", run: () => goto("/misc") } });
     } else {
       // A client project needs a client: the first one, or a personal category when there is none.
+      // Loaded here, not when the dialog opens, so a quick Enter can't see an empty list.
+      const categories = await getCategories();
       const draft = { ...emptyProject(), name: value };
       draft.category_id = validCategoryId(draft.category_id, categories);
-      if (categories.find((c) => c.id === draft.category_id)?.key === "client") {
+      if (isClientCategory(draft.category_id, categories)) {
         const [client] = await getClients();
         if (client) draft.client_id = client.id;
-        else draft.category_id = categories.find((c) => c.key === "personal")?.id ?? draft.category_id;
+        else draft.category_id = BUILTIN_CATEGORY_IDS.personal;
       }
       const id = await addProject(draft);
       close();

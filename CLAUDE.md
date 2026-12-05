@@ -50,6 +50,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   category moves its projects and templates to Personal and returns an Undo that restores the old id and
   assignments. `settings.default_category_id` replaces `default_project_type`; `loadSettings()` maps the
   old string once. The CSV export column is "Category".
+- `tasks.mentions` (v13) is a JSON array of `TaskMention` (`client_id` or null, `name`, `contact`: email or phone),
+  edited with the task (`PersonPicker` in `TaskForm`) and parsed leniently by `toTasks()`. Misc tasks have none.
+  `updateClient` / `deleteClient` rewrite the mentions of that client (new name and email / `client_id` null).
 - Schema changes go in `src/lib/migrations.ts`, tracked with `PRAGMA user_version`. Only the `main` window
   migrates; the other windows (quick capture, the widget) wait in `db.ts` until it's done, so a migration never
   runs twice when they open at the same time.
@@ -93,7 +96,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `start_page` that isn't in `START_PAGES` falls back to Today.
   `/quick` is the quick capture window: `+layout.svelte` renders it bare (no sidebar/shortcuts).
   It works like the New dialog: in the text field ←/→ pick what to add (`kindStep()`) and ↑/↓ the task's project
-  (`projectStep()`; Misc → each project for Today, projects only for Project task). Kinds, labels and the cycling
+  (`projectStep()`; Misc → each project for Today, projects only for Project task); for a Project task Shift+↑/↓
+  picks one of the project's open milestones or none (`milestoneStep()`). Kinds, labels and the cycling
   are shared in `quickadd.svelte.ts`. Quick capture cycles Inbox → Today → Project task → Misc (no New project);
   the New dialog Today → Project task → Inbox → Misc → New project. For a task quick capture tells the main
   window with `notifyDataChangedEverywhere()`.

@@ -56,6 +56,7 @@
   import { toast } from "$lib/toast.svelte";
   import {
     STATUS_LABELS,
+    isClientCategory,
     validCategoryId,
     type Category,
     type Client,
@@ -80,13 +81,7 @@
   let loaded = $state(false);
 
   async function load(id: number) {
-    const [p, m, t, st, cats] = await Promise.all([
-      getProject(id),
-      getMilestones(id),
-      getTasks(id),
-      getStashedTasks(id),
-      getCategories(),
-    ]);
+    const [p, m, t, st] = await Promise.all([getProject(id), getMilestones(id), getTasks(id), getStashedTasks(id)]);
     if (id !== project?.id) {
       // Another project: its own tab and view, and no filter carried over.
       tab = readTab(id);
@@ -99,7 +94,6 @@
     milestones = m;
     tasks = t;
     stashed = st;
-    categories = cats;
     loaded = true;
   }
 
@@ -229,7 +223,8 @@
 
   async function openProjectEdit() {
     if (!project) return;
-    clients = await getClients();
+    // Only the edit form needs them, so they load here rather than on every reload.
+    [clients, categories] = await Promise.all([getClients(), getCategories()]);
     projectDraft = {
       category_id: validCategoryId(project.category_id, categories),
       client_id: project.client_id,
@@ -245,8 +240,7 @@
 
   async function saveProject() {
     if (!projectDraft.name.trim()) return;
-    if (categories.find((c) => c.id === projectDraft.category_id)?.key === "client" && projectDraft.client_id === null)
-      return;
+    if (isClientCategory(projectDraft.category_id, categories) && projectDraft.client_id === null) return;
     await updateProject(projectId, projectDraft);
     projectFormOpen = false;
     toast.success("Project saved");

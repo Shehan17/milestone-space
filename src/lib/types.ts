@@ -106,6 +106,11 @@ export function validCategoryId(id: number, categories: Pick<Category, "id" | "k
   return categories.find((c) => c.key === "personal")?.id ?? categories[0]?.id ?? id;
 }
 
+/** Client projects are the ones in the category with the built-in "client" key, even if it was renamed. */
+export function isClientCategory(id: number, categories: Pick<Category, "id" | "key">[]): boolean {
+  return categories.find((c) => c.id === id)?.key === "client";
+}
+
 export interface ProjectInput {
   category_id: number;
   /** Only used for the built-in Client category; saved as NULL otherwise. */

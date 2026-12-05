@@ -33,6 +33,7 @@
   import {
     PROJECT_STATUSES,
     STATUS_LABELS,
+    isClientCategory,
     validCategoryId,
     type Category,
     type Client,
@@ -112,17 +113,13 @@
   // Templates (made on the Settings page) fill in the form and add their milestones and tasks.
   let template = $state<ProjectTemplate | null>(null);
 
-  function isClientCategory(id: number) {
-    return categories.find((c) => c.id === id)?.key === "client";
-  }
-
   function useTemplate(t: ProjectTemplate | null) {
     template = t;
     if (!t) return;
     draft.category_id = validCategoryId(t.category_id, categories);
     draft.color = t.color;
     if (!draft.description.trim()) draft.description = t.description;
-    if (isClientCategory(draft.category_id) && draft.client_id === null) draft.client_id = clients[0]?.id ?? null;
+    if (isClientCategory(draft.category_id, categories) && draft.client_id === null) draft.client_id = clients[0]?.id ?? null;
   }
 
   function openNew() {
@@ -134,7 +131,7 @@
     if (filterClient) {
       draft.category_id = categories.find((c) => c.key === "client")?.id ?? draft.category_id;
       draft.client_id = filterClient.id;
-    } else if (isClientCategory(draft.category_id)) {
+    } else if (isClientCategory(draft.category_id, categories)) {
       draft.client_id = clients[0]?.id ?? null;
     }
     formOpen = true;
@@ -156,7 +153,7 @@
 
   async function save() {
     if (!draft.name.trim()) return;
-    if (isClientCategory(draft.category_id) && draft.client_id === null) return;
+    if (isClientCategory(draft.category_id, categories) && draft.client_id === null) return;
     const id = await addProject(draft);
     if (template) await addOutlineToProject(id, parseOutline(template.outline), settings.default_priority);
     formOpen = false;

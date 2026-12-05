@@ -161,7 +161,7 @@
               title="Remove {person.name}"
               onclick={() => removeAt(i)}
             >
-              <Icon name={person.client_id === null ? "clients" : "projects"} size={12} />
+              <Icon name={person.client_id === null ? "user" : "clients"} size={12} />
               <span class="truncate">{person.name}</span>
               <span class="truncate text-2xs opacity-70">{person.contact}</span>
               <Icon name="x" size={12} />

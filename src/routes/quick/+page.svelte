@@ -57,7 +57,8 @@
 
   let projectIds = $derived(projectChoices(kind, projects));
   let project = $derived(projects.find((p) => p.id === projectId));
-  let projectMilestones = $derived(milestones.filter((m) => m.project_id === projectId));
+  // Open milestones only: a new task rarely belongs under a finished one.
+  let projectMilestones = $derived(milestones.filter((m) => m.project_id === projectId && !m.is_done));
   let milestone = $derived(projectMilestones.find((m) => m.id === milestoneId));
   let isTask = $derived(kind !== "idea");
   let icon = $derived<IconName>(KINDS.find((k) => k.value === kind)?.icon ?? "inbox");
@@ -89,7 +90,8 @@
     milestones = allMilestones.filter((m) => projects.some((p) => p.id === m.project_id));
     if (!loaded) projectId = defaultProjectId(projects);
     else if (projectId !== null && !projects.some((p) => p.id === projectId)) projectId = null;
-    if (milestoneId !== null && !milestones.some((m) => m.id === milestoneId && m.project_id === projectId)) milestoneId = null;
+    if (milestoneId !== null && !milestones.some((m) => m.id === milestoneId && m.project_id === projectId && !m.is_done))
+      milestoneId = null;
     loaded = true;
     fitProject();
   }
@@ -186,7 +188,8 @@
 
   function changeMilestone(by: number) {
     if (projectMilestones.length === 0) return;
-    milestoneId = stepIn(projectMilestones.map((m) => m.id), milestoneId, by);
+    // "No milestone" is one of the stops, so a milestone picked by mistake can be cleared.
+    milestoneId = stepIn([null, ...projectMilestones.map((m) => m.id)], milestoneId, by);
     input?.focus();
   }
 

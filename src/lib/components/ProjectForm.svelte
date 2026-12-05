@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-  import { PROJECT_STATUSES, STATUS_LABELS, validCategoryId, type Category } from "$lib/types";
+  import { PROJECT_STATUSES, STATUS_LABELS, isClientCategory, validCategoryId, type Category } from "$lib/types";
   import { open } from "@tauri-apps/plugin-dialog";
   import { addClient, getClients } from "$lib/db";
   import { toast } from "$lib/toast.svelte";
@@ -39,7 +39,7 @@
   const statusOptions = PROJECT_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
   let selectedCategory = $derived(categories.find((c) => c.id === values.category_id) ?? null);
-  let isClientCategory = $derived(selectedCategory?.key === "client");
+  let isClient = $derived(selectedCategory?.key === "client");
 
   // A saved default category may have been deleted since it was chosen.
   $effect(() => {
@@ -48,7 +48,7 @@
 
   function onCategoryChange(id: number) {
     values.category_id = id;
-    const clientCategory = categories.find((c) => c.id === id)?.key === "client";
+    const clientCategory = isClientCategory(id, categories);
     // Pick a client automatically so a client project is never saved without one.
     if (clientCategory && values.client_id === null) values.client_id = clients[0]?.id ?? null;
     if (!clientCategory) values.client_id = null;
@@ -116,7 +116,7 @@
   </div>
 </div>
 
-{#if isClientCategory}
+{#if isClient}
   <Field
     label="Client"
     for="{uid}-client"
