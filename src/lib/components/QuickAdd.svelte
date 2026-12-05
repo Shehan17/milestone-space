@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { addInboxItem, addProject, addTask, getClients, getProjects } from "$lib/db";
+  import { addInboxItem, addProject, addTask, getCategories, getClients, getProjects } from "$lib/db";
   import { todayString } from "$lib/dates";
   import { notifyInboxChanged } from "$lib/inbox.svelte";
   import {
@@ -22,7 +22,7 @@
   } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { toast } from "$lib/toast.svelte";
-  import { MISC_LABEL, type Project } from "$lib/types";
+  import { BUILTIN_CATEGORY_IDS, MISC_LABEL, isClientCategory, validCategoryId, type Project } from "$lib/types";
   import FilterPills from "./FilterPills.svelte";
   import Modal from "./Modal.svelte";
   import { emptyProject } from "./ProjectForm.svelte";
@@ -108,12 +108,15 @@
       notifyDataChanged();
       toast.success(`Task added to ${MISC_LABEL}`, { action: { label: "Open", run: () => goto("/misc") } });
     } else {
-      // A client project needs a client: the first one, or a personal project when there is none.
+      // A client project needs a client: the first one, or a personal category when there is none.
+      // Loaded here, not when the dialog opens, so a quick Enter can't see an empty list.
+      const categories = await getCategories();
       const draft = { ...emptyProject(), name: value };
-      if (draft.type === "client") {
+      draft.category_id = validCategoryId(draft.category_id, categories);
+      if (isClientCategory(draft.category_id, categories)) {
         const [client] = await getClients();
         if (client) draft.client_id = client.id;
-        else draft.type = "personal";
+        else draft.category_id = BUILTIN_CATEGORY_IDS.personal;
       }
       const id = await addProject(draft);
       close();

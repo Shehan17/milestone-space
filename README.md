@@ -103,7 +103,8 @@ it in the app. It stays on the desktop, even through Win+D.
 
 ### Settings
 Five color themes (Aurora, Midnight, Deep Ocean, Daylight, Sand) and an accent color, text size and spacing,
-date and time formats, reminders and quiet hours, the quick capture shortcut, backups and more.
+date and time formats, reminders and quiet hours, the default project category, the quick capture shortcut,
+backups and more.
 
 ![Settings](docs/screenshots/settings.png)
 
@@ -111,8 +112,10 @@ date and time formats, reminders and quiet hours, the quick capture shortcut, ba
 
 - **Today**: plan the day from all projects; needs attention, stats, pinned projects, coming up, and a
   Getting started checklist.
-- **Projects** (client, personal, study) with color, status, deadline and pinning; completed projects can
-  be archived.
+- **Projects** with editable categories (Client, Personal, Study and your own), color, status, deadline
+  and pinning; completed projects can be archived.
+- **Categories**: add, rename and delete custom categories from the sidebar; deleting one moves its
+  projects to Personal (with Undo).
 - **Project page** tabs: Overview, Tasks (list or Kanban board, Stash), Milestones (timeline), Notes & links.
 - **Tasks** with priorities, due dates and milestones; friendly deadlines (overdue in red, due within
   3 days in orange).
@@ -120,7 +123,7 @@ date and time formats, reminders and quiet hours, the quick capture shortcut, ba
 - **Links and details** per project; open a project's local folder in Explorer or VS Code.
 - **Inbox** and **quick capture** from anywhere with a global shortcut.
 - **Misc tasks** for small everyday jobs.
-- **All tasks** with filters, and **Clients** with their own pages.
+- **All tasks** with filters, **Clients** with their own pages, and **Categories** (`G then K`).
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.
 - **Backups**: automatic backups to a folder you choose, manual backup and restore.

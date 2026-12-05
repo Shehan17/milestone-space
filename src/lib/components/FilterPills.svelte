@@ -1,5 +1,5 @@
-<!-- Filter pills: one is chosen (project type, task status). ← and → move between them. -->
-<script lang="ts" generics="T extends string">
+<!-- Filter pills: one is chosen (project category, task status). ← and → move between them. -->
+<script lang="ts" generics="T extends string | number">
   let {
     options,
     value = $bindable(),

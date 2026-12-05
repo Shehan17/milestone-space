@@ -19,6 +19,7 @@
   ]);
 
   const moreLinks: Link[] = [
+    { href: "/categories", label: "Categories", icon: "tags", key: "K" },
     { href: "/clients", label: "Clients", icon: "clients", key: "C" },
     { href: "/settings", label: "Settings", icon: "settings", key: "S" },
   ];

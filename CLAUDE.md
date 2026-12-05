@@ -1,6 +1,6 @@
 # MilestoneSpace
 
-Personal desktop workspace for tracking projects (client, personal, study), their milestones,
+Personal desktop workspace for tracking projects (organized by editable categories), their milestones,
 tasks, and deadlines. Single user, local SQLite, Windows.
 
 Stack: Tauri 2 + SvelteKit (Svelte 5 runes, TypeScript) + Tailwind CSS v4 + tauri-plugin-sql (SQLite).
@@ -43,6 +43,16 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 ## Database code
 
 - All SQL lives in `src/lib/db.ts` (typed get/add/update/delete per table). Types in `src/lib/types.ts`.
+- Project categories live in the `categories` table (migration v14): ids 1/2/3 are the built-in Client /
+  Personal / Study rows with keys `client` / `personal` / `study`; names are editable but the keys are not.
+  `projects.category_id` and `project_templates.category_id` point at it. Client-ness follows the key, so
+  `projects.client_id` is only set for the `client` category even if it was renamed. Deleting a custom
+  category moves its projects and templates to Personal and returns an Undo that restores the old id and
+  assignments. `settings.default_category_id` replaces `default_project_type`; `loadSettings()` maps the
+  old string once. The CSV export column is "Category".
+- `tasks.mentions` (v13) is a JSON array of `TaskMention` (`client_id` or null, `name`, `contact`: email or phone),
+  edited with the task (`PersonPicker` in `TaskForm`) and parsed leniently by `toTasks()`. Misc tasks have none.
+  `updateClient` / `deleteClient` rewrite the mentions of that client (new name and email / `client_id` null).
 - Schema changes go in `src/lib/migrations.ts`, tracked with `PRAGMA user_version`. Only the `main` window
   migrates; the other windows (quick capture, the widget) wait in `db.ts` until it's done, so a migration never
   runs twice when they open at the same time.
@@ -61,7 +71,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `created_at` is SQLite `datetime('now')`; `is_done` is 0/1 in SQL, mapped to boolean in
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
-  `projects.client_id` is only set when `type = 'client'`. `tasks.project_id` is NULL for a **Misc task**
+  `projects.client_id` is only set when the project's category has the `client` key. `tasks.project_id` is NULL for a **Misc task**
   (small everyday jobs like "update Windows", migration v10). A Misc task is just a title, priority and
   done state: `taskValues()` in `db.ts` drops its milestone and due date and turns `in_progress` into
   `todo`, and `TaskForm` hides those fields. It lives on the Misc page only (not in All tasks), can be
@@ -80,12 +90,14 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 
 - Routes: `/` Today (start page: tasks picked for today via `tasks.planned_for`, plus Needs attention,
   stats, pinned projects, Coming up and the Getting started checklist), `/inbox`, `/projects`,
-  `/projects/[id]`, `/tasks` (All tasks, grouped by project), `/misc` (Misc tasks). Under "More" in the sidebar: `/clients`
+  `/projects/[id]`, `/tasks` (All tasks, grouped by project), `/misc` (Misc tasks). Under "More" in the sidebar: `/categories`
+  (edit the project categories; `G then K`), `/clients`
   (secondary feature; a row opens `/clients/[id]`: the client's projects and notes), `/settings`. There is no Dashboard any more (Today replaced it); a saved
   `start_page` that isn't in `START_PAGES` falls back to Today.
   `/quick` is the quick capture window: `+layout.svelte` renders it bare (no sidebar/shortcuts).
   It works like the New dialog: in the text field ←/→ pick what to add (`kindStep()`) and ↑/↓ the task's project
-  (`projectStep()`; Misc → each project for Today, projects only for Project task). Kinds, labels and the cycling
+  (`projectStep()`; Misc → each project for Today, projects only for Project task); for a Project task Shift+↑/↓
+  picks one of the project's open milestones or none (`milestoneStep()`). Kinds, labels and the cycling
   are shared in `quickadd.svelte.ts`. Quick capture cycles Inbox → Today → Project task → Misc (no New project);
   the New dialog Today → Project task → Inbox → Misc → New project. For a task quick capture tells the main
   window with `notifyDataChangedEverywhere()`.
@@ -127,7 +139,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   likewise shows one section at a time (`/settings?section=data`, `SECTIONS` in its page), each made of
   `SettingsCard`s of `SettingRow`s.
 - Settings that pages must respect: `formatDate`/`formatTime` follow the date/time format, new drafts
-  use `emptyProject()` / `emptyTask()` (default type / priority), `isArchived(project)` hides
+  use `emptyProject()` / `emptyTask()` (default category / priority), `isArchived(project)` hides
   completed projects from lists when "Move to Archive" is on, and the Today greeting uses `display_name`.
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
   (every 15 min) from `+layout.svelte`; it keeps running while hidden in the tray.

@@ -93,6 +93,9 @@
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
+    // A dialog opened from inside this one (e.g. PersonPicker in TaskForm) sits in this form too:
+    // its submit bubbles up here, and must not save this dialog as well.
+    if (event.target !== form) return;
     if (!onsubmit) return onclose();
     if (submitting) return;
     // A field with an error: show the messages and go to the first one instead of saving.

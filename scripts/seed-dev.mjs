@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { MIGRATIONS, migrationSql } from "../src/lib/migrations.ts";
 
 const DB_FILE = "tracker-dev.db"; // the dev database only, see DB_URL in src/lib/db.ts
+const CATEGORY_IDS = { client: 1, personal: 2, study: 3 }; // seeded by migration v14
 const dbPath = join(process.env.APPDATA ?? "", "com.shehan.milestonespace", DB_FILE);
 if (!process.env.APPDATA || !dbPath.endsWith(DB_FILE)) throw new Error(`Refusing to open ${dbPath}`);
 
@@ -279,9 +280,9 @@ function seedProjects() {
   for (const p of projects) {
     if (idByName("projects", p.name) !== undefined) continue;
     ids.project[p.key] = insert(
-      `INSERT INTO projects (client_id, type, name, description, status, deadline, color, pinned_at)
+      `INSERT INTO projects (client_id, category_id, name, description, status, deadline, color, pinned_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', '-' || ? || ' minutes') END)`,
-      p.client ? ids.client[p.client] : null, p.type, p.name, p.description, p.status, due(p.deadline), p.color,
+      p.client ? ids.client[p.client] : null, CATEGORY_IDS[p.type] ?? CATEGORY_IDS.personal, p.name, p.description, p.status, due(p.deadline), p.color,
       p.pinned, p.pinned
     );
     added.push(p.name);

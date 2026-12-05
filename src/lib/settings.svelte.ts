@@ -12,7 +12,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { applyAppearance } from "./theme";
-import type { Priority, Project, ProjectType } from "./types";
+import { BUILTIN_CATEGORY_IDS } from "./types";
+import type { Priority, Project } from "./types";
 
 /** Must match DEFAULT_QUICK_CAPTURE_KEYS in src-tauri/src/lib.rs. */
 export const DEFAULT_QUICK_CAPTURE_KEYS = import.meta.env.DEV ? "Ctrl+Alt+Shift+Space" : "Ctrl+Shift+Space";
@@ -78,7 +79,8 @@ export interface Settings {
   widget_on_top: boolean;
 
   // Projects and tasks
-  default_project_type: ProjectType;
+  /** Id of the category new projects start with. */
+  default_category_id: number;
   default_priority: Priority;
   /** "archive": completed projects leave the lists and Today and wait in Projects → Archive. */
   completed_projects: "show" | "archive";
@@ -117,7 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quick_capture_keys: null,
   show_widget: false,
   widget_on_top: false,
-  default_project_type: "personal",
+  default_category_id: BUILTIN_CATEGORY_IDS.personal,
   default_priority: "medium",
   completed_projects: "show",
   auto_backup: "daily",
@@ -140,7 +142,18 @@ function assign(values: Partial<Settings>) {
 /** Reads the saved settings (missing fields keep their defaults) and keeps them in sync with other windows. */
 export async function loadSettings() {
   try {
-    assign({ ...DEFAULT_SETTINGS, ...(await invoke<Partial<Settings>>("get_settings")) });
+    const saved = await invoke<Partial<Settings> & { default_project_type?: string }>("get_settings");
+    const { default_project_type: oldType, ...rest } = saved;
+    const oldIds: Record<string, number> = {
+      client: BUILTIN_CATEGORY_IDS.client,
+      personal: BUILTIN_CATEGORY_IDS.personal,
+      study: BUILTIN_CATEGORY_IDS.study,
+    };
+    assign({
+      ...DEFAULT_SETTINGS,
+      ...rest,
+      ...(oldType && oldIds[oldType] ? { default_category_id: oldIds[oldType] } : {}),
+    });
   } catch (e) {
     console.error("Couldn't load the settings, using the defaults:", e);
     applyAppearance(settings);

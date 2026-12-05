@@ -29,6 +29,7 @@
     deleteMilestone,
     deleteProject,
     deleteTask,
+    getCategories,
     getClients,
     getMilestones,
     getProject,
@@ -55,7 +56,9 @@
   import { toast } from "$lib/toast.svelte";
   import {
     STATUS_LABELS,
-    TYPE_LABELS,
+    isClientCategory,
+    validCategoryId,
+    type Category,
     type Client,
     type Milestone,
     type MilestoneInput,
@@ -74,6 +77,7 @@
   /** Tasks parked in this project's stash: shown only in the Stash section of the Tasks tab. */
   let stashed = $state<Task[]>([]);
   let clients = $state<Client[]>([]);
+  let categories = $state<Category[]>([]);
   let loaded = $state(false);
 
   async function load(id: number) {
@@ -219,9 +223,10 @@
 
   async function openProjectEdit() {
     if (!project) return;
-    clients = await getClients();
+    // Only the edit form needs them, so they load here rather than on every reload.
+    [clients, categories] = await Promise.all([getClients(), getCategories()]);
     projectDraft = {
-      type: project.type,
+      category_id: validCategoryId(project.category_id, categories),
       client_id: project.client_id,
       name: project.name,
       description: project.description,
@@ -235,7 +240,7 @@
 
   async function saveProject() {
     if (!projectDraft.name.trim()) return;
-    if (projectDraft.type === "client" && projectDraft.client_id === null) return;
+    if (isClientCategory(projectDraft.category_id, categories) && projectDraft.client_id === null) return;
     await updateProject(projectId, projectDraft);
     projectFormOpen = false;
     toast.success("Project saved");
@@ -363,6 +368,7 @@
       priority: t.priority,
       due_date: t.due_date,
       status: t.status,
+      mentions: t.mentions,
     };
     taskFormOpen = true;
   }
@@ -451,7 +457,7 @@
     {#snippet meta()}
       <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui text-muted">
         <span class="truncate">
-          {TYPE_LABELS[project!.type]}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
+          {project!.category_name ?? "Project"}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
         </span>
         <span aria-hidden="true">·</span>
         <span class={project!.status === "active" ? "text-accent-text" : ""}>{STATUS_LABELS[project!.status]}</span>
@@ -835,6 +841,11 @@
                         <Icon name="flag" size={12} /><span class="truncate">{task.milestone_title}</span>
                       </span>
                     {/if}
+                    {#if task.mentions.length > 0}
+                      <span class="flex items-center gap-1 truncate text-xs text-faint" title="Mentioned: {task.mentions.map((m) => m.name).join(', ')}">
+                        <Icon name="clients" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(', ')}</span>
+                      </span>
+                    {/if}
                   </button>
                   {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
                   <div class="w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
@@ -894,7 +905,7 @@
   }}
   deleteLabel="Delete project"
 >
-  <ProjectForm bind:values={projectDraft} bind:clients />
+  <ProjectForm bind:values={projectDraft} bind:clients {categories} />
 </Modal>
 
 <Modal
