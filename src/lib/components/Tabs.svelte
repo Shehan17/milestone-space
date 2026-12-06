@@ -43,8 +43,11 @@
       off: "text-muted hover:text-strong",
     },
     underline: {
-      group: "flex max-w-full gap-1 overflow-x-auto border-b border-line",
-      button: "-mb-px h-10.5 border-b-2 px-3.5 text-sm",
+      // The line is an inset shadow, not a border, so the selected tab's border can cover it without
+      // overflowing (which made overflow-x-auto show a vertical scrollbar).
+      group:
+        "flex max-w-full gap-1 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_var(--color-line)]",
+      button: "h-10.5 border-b-2 px-3.5 text-sm",
       on: "border-accent font-semibold text-strong",
       off: "border-transparent text-muted hover:text-strong",
     },
