@@ -102,12 +102,13 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `/quick` is the quick capture window: `+layout.svelte` renders it bare (no sidebar/shortcuts).
   It works like the New dialog: in the text field ←/→ pick what to add (`kindStep()`) and ↑/↓ the task's project
   (`projectStep()`; Misc → each project for Today, projects only for Project task); for a Project task Shift+↑/↓
-  picks one of the project's open milestones or none (`milestoneStep()`). Kinds, labels and the cycling
+  picks one of the project's open milestones or none (`milestoneStep()`); scrolling over the field does the same
+  (`wheelStepper()`, also used by the widget). Kinds, labels and the cycling
   are shared in `quickadd.svelte.ts`. Quick capture cycles Inbox → Today → Project task → Misc (no New project);
   the New dialog Today → Project task → Inbox → Misc → New project. For a task quick capture tells the main
   window with `notifyDataChangedEverywhere()`.
   `/widget` is the Today widget (also bare): today's plan in a small window on the desktop. You can check tasks off,
-  add a task for today (↑/↓ project) and click a task to open it in the main window (`openInMain()` in `system.ts` →
+  add a task for today (↑/↓ or the mouse wheel in the field: project) and click a task to open it in the main window (`openInMain()` in `system.ts` →
   `open_main` → `navigate` event, which `+layout.svelte` turns into `goto`). It reloads on `db-changed`: `db.ts` wraps
   `execute` so every write from any window sends it (debounced). The pages in the main window keep listening to
   `data-changed` (`onDataChanged`) only. Today's `/?plan=1` opens the task picker.
@@ -157,11 +158,13 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 
 - Three windows share one capability (`capabilities/default.json`): `main` (starts hidden, shown in
   setup unless launched with `--hidden` by autostart), `quick` (created on the first quick
-  capture, then only hidden/shown) and `widget` (the Today widget, shown at startup while `show_widget` is on,
+  capture, then only hidden/shown; `focus_quick()` gives it the keyboard via `focus_win.rs`, since `set_focus` alone
+  sometimes left typing in the previous app or WebView2 without focus) and `widget` (the Today widget, shown at startup while `show_widget` is on,
   also with `--hidden`; toggled from the tray, Settings and the Today page with `set_widget_shown`). The widget
   never takes focus, has no taskbar entry, and is `always_on_bottom` (on the desktop) unless `widget_on_top`.
   `widget_win.rs` (Windows only) keeps it on screen through Win+D: Win32 event hooks undo its minimize and raise it
-  while the desktop is in front (through Tauri's on-top/bottom setters, since tao forces a bottom window back down).
+  while the desktop is in front (through Tauri's on-top/bottom setters, since tao forces a bottom window back down),
+  then check once more 250 ms after the last event, since Show desktop's events come in no fixed order.
   `tauri-plugin-window-state` keeps only its position and size (`window-state.json` / `window-state-dev.json`
   in the app config folder); the widget calls `save_widget_state` after a move or resize.
 - Closing `main` hides it to the tray (Quit is in the tray menu), unless "Close to tray" is off.
@@ -207,7 +210,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - Shared classes in `src/app.css`: `.page` (+ `.page-narrow`; page width and padding, header and content),
   `.btn` + `.btn-primary/-secondary/-soft/-ghost/-danger/-danger-ghost/-sm/-lg` (`-lg` = a page header's
   main action), `.icon-btn(-danger)`, `.input(-sm)`, `.card`, `.card-header`, `.card-title`, `.count`,
-  `.list-row`, `.eyebrow`, `.kbd`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
+  `.list-row`, `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
   `.checkbox`, `.check-round` (task/milestone done toggle), `.switch`, `.link`. Reuse them instead of
   repeating long class lists.
   The global `:focus-visible` ring is the accent; don't remove outlines without a replacement.

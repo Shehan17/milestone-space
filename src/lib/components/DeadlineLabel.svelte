@@ -11,9 +11,13 @@
     done?: boolean;
     /** Text for no date. By default nothing is shown, which keeps lists quiet. */
     empty?: string;
+    /** 11px text for tight spots like the Today widget (below the type scale on purpose). */
+    small?: boolean;
   }
 
-  let { date, done = false, empty = "" }: Props = $props();
+  let { date, done = false, empty = "", small = false }: Props = $props();
+
+  let size = $derived(small ? "text-[0.6875rem] leading-4" : "text-xs");
 
   const toneClass = {
     overdue: "font-medium text-danger",
@@ -23,11 +27,11 @@
 </script>
 
 {#if !date}
-  {#if empty}<span class="text-xs text-faint">{empty}</span>{/if}
+  {#if empty}<span class="{size} text-faint">{empty}</span>{/if}
 {:else if done}
-  <span class="text-xs whitespace-nowrap text-faint" title={formatWeekdayDate(date)}>{formatWeekdayDate(date)}</span>
+  <span class="{size} whitespace-nowrap text-faint" title={formatWeekdayDate(date)}>{formatWeekdayDate(date)}</span>
 {:else}
-  <span class="text-xs whitespace-nowrap {toneClass[deadlineTone(daysUntil(date))]}" title="Due {formatWeekdayDate(date)}">
+  <span class="{size} whitespace-nowrap {toneClass[deadlineTone(daysUntil(date))]}" title="Due {formatWeekdayDate(date)}">
     {deadlineText(date)}
   </span>
 {/if}

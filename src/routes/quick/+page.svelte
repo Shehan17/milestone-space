@@ -3,6 +3,7 @@
   (src-tauri/src/lib.rs). Enter saves and clears the field, so you can add more; "Added to …" shows in the
   bottom bar for a moment. Esc or clicking elsewhere hides it and keeps what was typed for next time. Like the New dialog,
   ← / → pick what to add (Inbox, Today, a project task, Misc), ↑ / ↓ the task's project and Shift+↑ / ↓ its milestone.
+  Scrolling over the field does the same as ↑ / ↓ (Shift+scroll: the milestone).
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -24,9 +25,11 @@
     projectStep,
     rememberCapture,
     stepIn,
+    wheelStepper,
     type QuickAddKind,
   } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
+  import { openInMain } from "$lib/system";
   import { MISC_LABEL, type Milestone, type Project } from "$lib/types";
 
   const appWindow = getCurrentWindow();
@@ -101,22 +104,32 @@
     if (kind === "task" && projectId === null) projectId = projects[0]?.id ?? null;
   }
 
+  /**
+   * How long the box waits after losing the focus before it hides. On Windows the focus events come from WebView2,
+   * and giving the box the keyboard (focus_quick in lib.rs) can take the focus out of WebView2 and straight back:
+   * hiding at once closed the box as soon as it opened.
+   */
+  const HIDE_AFTER_BLUR_MS = 200;
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+
   onMount(() => {
     focusInput();
     loadData();
-    // Shown again: focus the box. Lost focus (clicked elsewhere): get out of the way.
+    // Shown again: focus the box. Lost focus (clicked elsewhere): get out of the way, unless it comes right back.
     const unlisten = appWindow.onFocusChanged(async ({ payload: focused }) => {
+      clearTimeout(hideTimer);
       if (focused) {
         clearTimeout(confirmTimer);
         addedTo = "";
         focusInput();
         await loadData();
       } else {
-        appWindow.hide();
+        hideTimer = setTimeout(() => appWindow.hide(), HIDE_AFTER_BLUR_MS);
       }
     });
     return () => {
       clearTimeout(confirmTimer);
+      clearTimeout(hideTimer);
       focusTimers.forEach(clearTimeout);
       unlisten.then((stop) => stop());
     };
@@ -212,6 +225,19 @@
       if (step) changeMilestone(step);
     }
   }
+
+  const wheelStep = wheelStepper();
+
+  // Scrolling over the field: the project, or with Shift its milestone (like ↑ / ↓ and Shift+↑ / ↓).
+  function onfieldwheel(event: WheelEvent) {
+    const step = wheelStep(event);
+    if (!step) return;
+    if (event.shiftKey) {
+      if (kind === "task") changeMilestone(step);
+    } else if (picksProject(kind)) {
+      changeProject(step);
+    }
+  }
 </script>
 
 <!-- focus: the webview itself got the keyboard, which can come a moment after the window shows. -->
@@ -219,16 +245,31 @@
 
 <form class="flex h-screen flex-col overflow-hidden border border-line-strong bg-raised" onsubmit={save}>
   <div class="flex flex-1 flex-col justify-center gap-2.5 px-5">
-    <FilterPills
-      options={KINDS}
-      bind:value={kind}
-      onchange={(next) => {
-        setKind(next);
-        input?.focus();
-      }}
-      label="What to add"
-    />
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-2">
+      <div class="min-w-0 flex-1">
+        <FilterPills
+          options={KINDS}
+          bind:value={kind}
+          onchange={(next) => {
+            setKind(next);
+            input?.focus();
+          }}
+          label="What to add"
+        />
+      </div>
+      <!-- The main window takes the focus, so this box hides itself as usual (and keeps what was typed). -->
+      <button
+        type="button"
+        class="icon-btn size-8"
+        aria-label="Open MilestoneSpace"
+        title="Open MilestoneSpace"
+        onclick={() => openInMain("/").catch((e) => (error = String(e)))}
+      >
+        <Icon name="external" size={15} />
+      </button>
+    </div>
+    <!-- Tall enough for the project and milestone stacked, so the field doesn't move when the milestone comes and goes. -->
+    <div class="flex min-h-12 items-center gap-3" onwheel={onfieldwheel}>
       <span class="text-accent-text"><Icon name={icon} size={18} /></span>
       <input
         bind:this={input}
@@ -241,60 +282,65 @@
         onkeydown={oninputkeydown}
       />
       {#if picksProject(kind)}
-        {#if projectIds.length > 0}
-          <button
-            type="button"
-            class="chip chip-on flex max-w-40 shrink-0 items-center gap-1.5"
-            title="Project (↑ / ↓ or click to change)"
-            aria-live="polite"
-            onclick={() => changeProject(1)}
-          >
-            {#if project}
-              <ProjectDot color={project.color} />
-              <span class="truncate">{project.name}</span>
-            {:else}
-              <Icon name="shapes" size={13} />{MISC_LABEL}
-            {/if}
-          </button>
-        {:else}
-          <span class="shrink-0 text-xs text-faint">No active projects</span>
-        {/if}
-      {/if}
-      {#if kind === "task" && projectMilestones.length > 0}
-        <button
-          type="button"
-          class="chip flex max-w-32 shrink-0 items-center gap-1.5 {milestoneId !== null ? 'chip-on' : ''}"
-          title="Milestone (Shift+↑ / ↓ or click to change)"
-          aria-live="polite"
-          onclick={() => changeMilestone(1)}
-        >
-          <Icon name="flag" size={13} />
-          <span class="truncate">{milestone?.title ?? "No milestone"}</span>
-        </button>
+        <!-- The milestone goes under the project, both as wide as the wider one. -->
+        <div class="flex max-w-40 shrink-0 flex-col gap-1">
+          {#if projectIds.length > 0}
+            <button
+              type="button"
+              class="chip chip-on flex items-center gap-1.5 text-2xs"
+              title="Project (↑ / ↓, scroll or click to change)"
+              aria-live="polite"
+              onclick={() => changeProject(1)}
+            >
+              {#if project}
+                <ProjectDot color={project.color} />
+                <span class="truncate">{project.name}</span>
+              {:else}
+                <Icon name="shapes" size={12} />{MISC_LABEL}
+              {/if}
+            </button>
+          {:else}
+            <span class="text-2xs text-faint">No active projects</span>
+          {/if}
+          {#if kind === "task" && projectMilestones.length > 0}
+            <button
+              type="button"
+              class="chip flex items-center gap-1.5 text-2xs {milestoneId !== null ? 'chip-on' : ''}"
+              title="Milestone (Shift+↑ / ↓, Shift+scroll or click to change)"
+              aria-live="polite"
+              onclick={() => changeMilestone(1)}
+            >
+              <Icon name="flag" size={12} />
+              <span class="truncate">{milestone?.title ?? "No milestone"}</span>
+            </button>
+          {/if}
+        </div>
       {/if}
     </div>
   </div>
+  <!-- The bottom bar: the same height whether it shows an error, "Added to …" or the keys. -->
   {#if error}
-    <p class="truncate border-t border-line bg-chrome px-5 py-2 text-xs text-danger" title={error}>{error}</p>
+    <p class="flex h-8 items-center border-t border-line bg-chrome px-5 text-2xs text-danger" title={error}><span class="truncate">{error}</span></p>
   {:else if addedTo}
-    <p class="flex items-center gap-1.5 overflow-hidden border-t border-line bg-chrome px-5 py-2 text-xs whitespace-nowrap text-success" role="status">
-      <Icon name="check-circle" size={14} /><span class="truncate">Added to {addedTo}. Type the next one, or Esc to close.</span>
+    <p class="flex h-8 items-center gap-1.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-success" role="status">
+      <Icon name="check-circle" size={13} /><span class="truncate">Added to {addedTo}. Type the next one, or Esc to close.</span>
     </p>
   {:else}
-    <p class="flex items-center gap-3 overflow-hidden border-t border-line bg-chrome px-5 py-2 text-xs whitespace-nowrap text-faint">
-      <span class="inline-flex items-center gap-1.5"><kbd class="kbd">Enter</kbd> {isTask ? "add task" : "save to Inbox"}</span>
+    <p class="flex h-8 items-center gap-2.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-faint">
+      <span class="inline-flex items-center gap-1.5"><kbd class="kbd kbd-sm">Enter</kbd> {isTask ? "add task" : "save to Inbox"}</span>
       <span>·</span>
-      <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd></span> what</span>
+      <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">←</kbd><kbd class="kbd kbd-sm">→</kbd></span> what</span>
       {#if picksProject(kind)}
         <span>·</span>
-        <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd></span> project</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">↑</kbd><kbd class="kbd kbd-sm">↓</kbd></span> project</span>
       {/if}
       {#if kind === "task" && projectMilestones.length > 0}
         <span>·</span>
-        <span class="inline-flex items-center gap-1.5"><kbd class="kbd">Shift</kbd>+<span class="inline-flex gap-0.5"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd></span> milestone</span>
+        <span class="inline-flex items-center gap-1.5"
+          ><kbd class="kbd kbd-sm">Shift</kbd>+<span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">↑</kbd><kbd class="kbd kbd-sm">↓</kbd></span> milestone</span
+        >
       {/if}
-      <span>·</span>
-      <span class="inline-flex items-center gap-1.5"><kbd class="kbd">Esc</kbd> close</span>
+      <span class="ml-auto inline-flex items-center gap-1.5"><kbd class="kbd kbd-sm">Esc</kbd> close</span>
     </p>
   {/if}
 </form>

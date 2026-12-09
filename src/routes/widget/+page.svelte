@@ -1,7 +1,7 @@
 <!--
   The Today widget: today's plan in its own small window on the desktop (shown and placed by
   src-tauri/src/lib.rs, which also keeps it on top or behind other windows). Check tasks off, add
-  one for today (↑ / ↓ pick the project, like quick capture), or click a task to open it in the app.
+  one for today (↑ / ↓ or the mouse wheel pick the project, like quick capture), or click a task to open it in the app.
   It follows changes made in any window through db-changed (db.ts).
 -->
 <script lang="ts">
@@ -17,9 +17,9 @@
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
   import { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
-  import { formatWeekdayDate, todayString } from "$lib/dates";
+  import { todayString } from "$lib/dates";
   import { addTask, DB_CHANGED, getProjects, getTasks, setTaskDone } from "$lib/db";
-  import { notifyDataChangedEverywhere, projectChoices, projectStep, stepIn } from "$lib/quickadd.svelte";
+  import { notifyDataChangedEverywhere, projectChoices, projectStep, stepIn, wheelStepper } from "$lib/quickadd.svelte";
   import { isArchived, setWidgetOnTop, setWidgetShown, settings } from "$lib/settings.svelte";
   import { openInMain } from "$lib/system";
   import { byTodayOrder, MISC_COLOR, MISC_LABEL, type Project, type Task } from "$lib/types";
@@ -40,15 +40,6 @@
 
   let todayTasks = $derived(tasks.filter((t) => t.planned_for === today).sort(byTodayOrder));
   let doneCount = $derived(todayTasks.filter((t) => t.is_done).length);
-  let progress = $derived(
-    !loaded
-      ? " "
-      : todayTasks.length === 0
-        ? "Nothing planned yet"
-        : doneCount === todayTasks.length
-          ? "All done for today"
-          : `${doneCount} of ${todayTasks.length} done`
-  );
 
   async function load() {
     try {
@@ -185,6 +176,15 @@
     if (step) projectId = stepIn(projectIds, projectId, step);
   }
 
+  const wheelStep = wheelStepper();
+
+  /** Scrolling over the field steps through the projects like ↑ / ↓, while it has the focus (and the project shows). */
+  function onformwheel(event: WheelEvent) {
+    if (!(event.currentTarget as HTMLElement).contains(document.activeElement)) return;
+    const step = wheelStep(event);
+    if (step) projectId = stepIn(projectIds, projectId, step);
+  }
+
   // Finished tasks step back until the row is hovered or focused, as in the app.
   const dim = "opacity-50 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100";
 
@@ -198,15 +198,21 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="flex shrink-0 items-center gap-3 border-b border-line bg-chrome py-2.5 pr-2 pl-3.5 select-none" onmousedown={onheaderdown}>
     <ProgressRing done={doneCount} total={todayTasks.length} size={30} />
-    <div class="min-w-0 flex-1">
-      <h1 class="truncate text-ui font-semibold text-strong">
-        Today <span class="font-normal text-faint">· {formatWeekdayDate(today)}</span>
-      </h1>
-      <p class="truncate text-xs text-muted">{progress}</p>
+    <h1 class="min-w-0 flex-1 truncate text-ui font-semibold text-strong">Today</h1>
+    <div class="flex items-center gap-0.5">
+      <button
+        type="button"
+        class="icon-btn size-8"
+        aria-label="Open MilestoneSpace"
+        title="Open MilestoneSpace"
+        onclick={() => attempt(() => openInMain("/"))}
+      >
+        <Icon name="external" size={15} />
+      </button>
+      <button type="button" class="icon-btn size-8" aria-label="Widget menu" title="Options" onclick={openMenu}>
+        <Icon name="more" size={17} />
+      </button>
     </div>
-    <button type="button" class="icon-btn size-8" aria-label="Widget menu" title="Options" onclick={openMenu}>
-      <Icon name="more" size={17} />
-    </button>
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto">
@@ -218,13 +224,13 @@
           {#snippet doneToggle()}
             <input
               type="checkbox"
-              class="check-round {task.is_done ? dim : ''}"
+              class="check-round size-5 {task.is_done ? dim : ''}"
               checked={task.is_done}
               onchange={() => toggle(task)}
               aria-label="Mark {task.title} as done"
             />
           {/snippet}
-          <li class="group flex items-center gap-2.5 px-3.5 py-2 transition-colors duration-150 hover:bg-hover">
+          <li class="group flex items-center gap-2.5 px-4.5 py-2 transition-colors duration-150 even:bg-canvas/50 hover:bg-hover">
             {#if checkLeft}{@render doneToggle()}{/if}
             <button
               type="button"
@@ -232,12 +238,12 @@
               title="Open in MilestoneSpace"
               onclick={() => openTask(task)}
             >
-              <span class="block truncate text-sm {task.is_done ? 'text-faint line-through' : 'text-fg'}">{task.title}</span>
-              <span class="flex items-center gap-1.5 truncate text-xs text-faint">
+              <span class="block truncate text-ui {task.is_done ? 'text-faint line-through' : 'text-fg'}">{task.title}</span>
+              <span class="flex items-center gap-1.5 truncate text-[0.625rem] leading-3.5 text-faint">
                 <ProjectDot color={task.project_color ?? MISC_COLOR} /><span class="truncate">{task.project_name ?? MISC_LABEL}</span>
               </span>
             </button>
-            {#if !task.is_done}<span class="shrink-0"><DeadlineLabel date={task.due_date} /></span>{/if}
+            {#if !task.is_done}<span class="shrink-0"><DeadlineLabel date={task.due_date} small /></span>{/if}
             {#if !checkLeft}{@render doneToggle()}{/if}
           </li>
         {/each}
@@ -245,9 +251,9 @@
     {:else}
       <EmptyState
         compact
-        message="Nothing planned yet"
-        hint="Add a task below, or pick a few from your projects."
-        action={{ label: "Plan my day", icon: "sun", onclick: () => attempt(() => openInMain("/?plan=1")) }}
+        message="Nothing for today"
+        hint="Add a task below to get started."
+        action={{ label: "Open MilestoneSpace", onclick: () => attempt(() => openInMain("/")) }}
       />
     {/if}
   </div>
@@ -255,7 +261,12 @@
   {#if error || loadError}
     <p class="truncate border-t border-line bg-chrome px-3.5 py-1.5 text-xs text-danger" title={error || loadError}>{error || loadError}</p>
   {/if}
-  <form class="flex shrink-0 items-center gap-2 border-t border-line bg-chrome py-2 pr-2 pl-3.5 focus-within:border-t-accent" onsubmit={add}>
+  <!-- The project choice shows only while the field (or the choice itself) has the focus. -->
+  <form
+    class="group/add flex shrink-0 items-center gap-2 border-t border-line bg-chrome py-2 pr-2 pl-3.5 focus-within:border-t-accent"
+    onsubmit={add}
+    onwheel={onformwheel}
+  >
     <span class="text-faint"><Icon name="plus" size={15} /></span>
     <input
       bind:value={text}
@@ -268,8 +279,8 @@
     />
     <button
       type="button"
-      class="chip chip-on flex max-w-32 shrink-0 items-center gap-1.5"
-      title="Project (↑ / ↓ in the field to change)"
+      class="chip chip-on hidden max-w-32 shrink-0 items-center gap-1.5 group-focus-within/add:flex"
+      title="Project (↑ / ↓ or scroll in the field to change)"
       aria-live="polite"
       onclick={() => (projectId = stepIn(projectIds, projectId, 1))}
     >

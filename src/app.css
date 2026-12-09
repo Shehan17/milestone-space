@@ -396,6 +396,10 @@
   .kbd {
     @apply inline-flex min-w-5 items-center justify-center rounded-[0.3125rem] border border-line-strong bg-hover px-1.5 py-px font-sans text-2xs font-medium text-muted;
   }
+  /* For a tight hint bar (quick capture). */
+  .kbd-sm {
+    @apply min-w-4.5 px-1 py-0 text-[0.6875rem] leading-4;
+  }
   .badge {
     @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-2xs font-semibold whitespace-nowrap;
   }

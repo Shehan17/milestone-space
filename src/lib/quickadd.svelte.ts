@@ -101,6 +101,28 @@ export function milestoneStep(event: KeyboardEvent): number {
   return event.key === "ArrowDown" ? 1 : -1;
 }
 
+/** How far the wheel turns for one step (one notch of a mouse wheel is about 100). */
+const WHEEL_STEP = 50;
+
+/**
+ * Scrolling over a text field steps like ↑ / ↓ (the quick capture window, the Today widget): the function it returns
+ * gives -1, 1, or 0 until the wheel has turned far enough. A touchpad sends many small turns, so they are added up
+ * and it doesn't race through the list.
+ */
+export function wheelStepper(): (event: WheelEvent) => number {
+  let total = 0;
+  return (event) => {
+    // Windows turns Shift+wheel into a sideways scroll.
+    const delta = event.deltaY || (event.shiftKey ? event.deltaX : 0);
+    if (Math.sign(delta) !== Math.sign(total)) total = 0;
+    total += delta;
+    if (Math.abs(total) < WHEEL_STEP) return 0;
+    const step = Math.sign(total);
+    total = 0;
+    return step;
+  };
+}
+
 // ----- Getting started (Today page) -----
 
 const CAPTURED_KEY = "milestonespace.capturedIdea";
