@@ -51,7 +51,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   assignments. `settings.default_category_id` replaces `default_project_type`; `loadSettings()` maps the
   old string once. The CSV export column is "Category".
 - `tasks.mentions` (v13) is a JSON array of `TaskMention` (`client_id` or null, `name`, `contact`: email or phone),
-  edited with the task (`PersonPicker` in `TaskForm`) and parsed leniently by `toTasks()`. Misc tasks have none.
+  edited with the task (`PersonPicker` in `TaskForm`) and parsed leniently by `toTasks()`. Misc tasks have them too.
   `updateClient` / `deleteClient` rewrite the mentions of that client (new name and email / `client_id` null).
 - Schema changes go in `src/lib/migrations.ts`, tracked with `PRAGMA user_version`. Only the `main` window
   migrates; the other windows (quick capture, the widget) wait in `db.ts` until it's done, so a migration never
@@ -72,12 +72,17 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
   `projects.client_id` is only set when the project's category has the `client` key. `tasks.project_id` is NULL for a **Misc task**
-  (small everyday jobs like "update Windows", migration v10). A Misc task is just a title, priority and
-  done state: `taskValues()` in `db.ts` drops its milestone and due date and turns `in_progress` into
-  `todo`, and `TaskForm` hides those fields. It lives on the Misc page only (not in All tasks), can be
+  (small everyday jobs like "update Windows", migration v10). A Misc task is just a title, priority, optional
+  due date, mentions and done state: `taskValues()` in `db.ts` drops its milestone and turns `in_progress` into
+  `todo`, and `TaskForm` hides those fields. A dated Misc task shows in Today's due lists and reminders, and
+  the Misc page puts overdue / due-within-3-days ones first. It lives on the Misc page only (not in All tasks), can be
   planned for Today, and shows as `MISC_LABEL` / `MISC_COLOR` (`types.ts`) where a project name would;
   `inShownProject()` keeps it in lists that leave out archived/completed projects. Deleting a client cascades
   to its projects; deleting a milestone sets `tasks.milestone_id` to NULL.
+  Milestones follow their tasks: every task write in `db.ts` calls `syncMilestones()`, which marks a milestone done
+  when all its (unstashed) tasks are done and open again when one isn't, with a "Milestone reached" toast. A milestone
+  with no tasks is ticked by hand; `setMilestoneDone(id, true)` also completes its open tasks and returns an Undo.
+  Existing milestones aren't recomputed until one of their tasks changes.
   `tasks.stashed_at` (v11) parks a task in its project's **Stash** (a section under the Tasks tab): `getTasks()`
   and the project counts leave stashed tasks out, so they vanish from every list, Today, reminders and the widget;
   `getStashedTasks()` lists them. `stashTask()` also clears `planned_for` (its Undo puts it back).

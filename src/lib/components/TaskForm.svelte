@@ -91,7 +91,7 @@
   </Field>
 {/if}
 
-<!-- A Misc task is just a title and a priority: no milestone, mentions, board status or due date (db.ts drops them). -->
+<!-- A Misc task is just a title, mentions, a priority and a due date: no milestone or board status (db.ts drops them). -->
 {#if values.project_id !== null}
   <Field label="Milestone">
     <select class="input" bind:value={values.milestone_id} disabled={projectMilestones.length === 0}>
@@ -101,38 +101,6 @@
       {/each}
     </select>
   </Field>
-
-  <div>
-    <span class="mb-1 block text-xs font-medium text-muted" aria-hidden="true">Mention person</span>
-    <div class="flex flex-wrap items-center gap-1.5">
-      {#each mentions as person, i (i)}
-        <button
-          type="button"
-          class="chip chip-on flex max-w-56 items-center gap-1.5"
-          title="Remove {person.name}"
-          onclick={() => removeMention(i)}
-        >
-          <Icon name={person.client_id === null ? "user" : "clients"} size={12} />
-          <span class="truncate">{person.name}</span>
-          <span class="truncate text-2xs opacity-70">{person.contact}</span>
-          <Icon name="x" size={12} />
-        </button>
-      {:else}
-        <span class="text-xs text-faint">No one mentioned</span>
-      {/each}
-      <button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>
-        <Icon name="plus" size={12} />Add person
-      </button>
-    </div>
-  </div>
-
-  <PersonPicker
-    open={pickerOpen}
-    {clients}
-    selected={mentions}
-    onchange={(next) => (values.mentions = next)}
-    onclose={() => (pickerOpen = false)}
-  />
 {/if}
 
 <div>
@@ -148,8 +116,41 @@
       {/each}
     </select>
   </Field>
-
-  <Field label="Due date" for="{uid}-due">
-    <DateInput id="{uid}-due" bind:value={values.due_date} />
-  </Field>
 {/if}
+
+<Field label="Due date" for="{uid}-due">
+  <DateInput id="{uid}-due" bind:value={values.due_date} />
+</Field>
+
+<!-- Last: who to tell about the task. -->
+<div>
+  <span class="mb-1 block text-xs font-medium text-muted" aria-hidden="true">Mention person</span>
+  <div class="flex flex-wrap items-center gap-1.5">
+    {#each mentions as person, i (i)}
+      <button
+        type="button"
+        class="chip chip-on flex max-w-56 items-center gap-1.5"
+        title="Remove {person.name}"
+        onclick={() => removeMention(i)}
+      >
+        <Icon name={person.client_id === null ? "user" : "clients"} size={12} />
+        <span class="truncate">{person.name}</span>
+        <span class="truncate text-2xs opacity-70">{person.contact}</span>
+        <Icon name="x" size={12} />
+      </button>
+    {:else}
+      <span class="text-xs text-faint">No one mentioned</span>
+    {/each}
+    <button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>
+      <Icon name="plus" size={12} />Add person
+    </button>
+  </div>
+</div>
+
+<PersonPicker
+  open={pickerOpen}
+  {clients}
+  selected={mentions}
+  onchange={(next) => (values.mentions = next)}
+  onclose={() => (pickerOpen = false)}
+/>

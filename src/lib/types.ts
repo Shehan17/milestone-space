@@ -41,8 +41,8 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 };
 
 /**
- * Misc tasks: small everyday jobs with no project (project_id NULL), listed on the Misc page. They have
- * no milestone, due date or board status (db.ts enforces it). This is how they show where a project would.
+ * Misc tasks: small everyday jobs with no project (project_id NULL), listed on the Misc page. They can have
+ * a due date and mentions but no milestone or board status (db.ts enforces it). This is how they show where a project would.
  */
 export const MISC_LABEL = "Misc";
 /** Their dot is neutral (a theme color, so it follows the 5 themes). */

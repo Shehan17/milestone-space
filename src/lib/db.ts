@@ -29,6 +29,8 @@ import type {
 } from "./types";
 import { MIGRATIONS, migrationSql } from "./migrations";
 import type { Outline } from "./templates";
+// Only for "Milestone reached" when a task write completes one (syncMilestones).
+import { toast } from "./toast.svelte";
 
 /**
  * `npm run tauri dev` uses its own database so development never touches real data.
@@ -440,9 +442,60 @@ export async function updateMilestone(id: number, input: MilestoneInput): Promis
   );
 }
 
-export async function setMilestoneDone(id: number, done: boolean): Promise<void> {
+/**
+ * Ticks a milestone done, with its open tasks (it follows them, see syncMilestones), or open again (its
+ * tasks stay as they are). Returns an Undo that puts the milestone and those tasks back.
+ */
+export async function setMilestoneDone(id: number, done: boolean): Promise<Undo> {
   const db = await getDb();
+  const closed = done
+    ? await db.select<{ id: number; status: TaskStatus }[]>(
+        "SELECT id, status FROM tasks WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0",
+        [id]
+      )
+    : [];
   await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 1 : 0, id]);
+  if (closed.length > 0) {
+    await db.execute("UPDATE tasks SET status = 'done', is_done = 1 WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0", [id]);
+  }
+  return async () => {
+    for (const t of closed) {
+      await db.execute("UPDATE tasks SET status = $1, is_done = 0 WHERE id = $2", [t.status, t.id]);
+    }
+    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 0 : 1, id]);
+  };
+}
+
+/**
+ * Milestones follow their tasks: done once all of them are done, open again as soon as one isn't
+ * (In progress counts as open). Stashed tasks don't count, and a milestone with no tasks is left as it
+ * is (ticked by hand). Called after every task write below, with the milestones it touched.
+ */
+async function syncMilestones(ids: (number | null | undefined)[]): Promise<void> {
+  const unique = [...new Set(ids.filter((id): id is number => id != null))];
+  if (unique.length === 0) return;
+  const db = await getDb();
+  const placeholders = unique.map((_, i) => `$${i + 1}`).join(", ");
+  const rows = await db.select<{ id: number; title: string; is_done: number; total: number; done: number }[]>(
+    `SELECT m.id, m.title, m.is_done, COUNT(t.id) AS total, COALESCE(SUM(t.is_done), 0) AS done
+     FROM milestones m LEFT JOIN tasks t ON t.milestone_id = m.id AND t.stashed_at IS NULL
+     WHERE m.id IN (${placeholders}) GROUP BY m.id`,
+    unique
+  );
+  for (const m of rows) {
+    if (m.total === 0) continue;
+    const allDone = m.done === m.total;
+    if (allDone === !!m.is_done) continue;
+    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [allDone ? 1 : 0, m.id]);
+    if (allDone) toast.success(`Milestone reached: ${m.title}`);
+  }
+}
+
+/** The milestone a task belongs to (null: none, or no such task). */
+async function taskMilestoneId(id: number): Promise<number | null> {
+  const db = await getDb();
+  const [row] = await db.select<{ milestone_id: number | null }[]>("SELECT milestone_id FROM tasks WHERE id = $1", [id]);
+  return row?.milestone_id ?? null;
 }
 
 export async function deleteMilestone(id: number): Promise<void> {
@@ -476,7 +529,7 @@ export async function getTasks(projectId?: number): Promise<Task[]> {
 
 /**
  * Values in column order: project_id, milestone_id, title, priority, due_date, status, is_done, mentions.
- * A Misc task (no project) keeps only its title, priority and done state.
+ * A Misc task (no project) keeps only its title, priority, due date, mentions and done state.
  */
 function taskValues(input: TaskInput) {
   const misc = input.project_id === null;
@@ -486,32 +539,37 @@ function taskValues(input: TaskInput) {
     misc ? null : input.milestone_id,
     input.title.trim(),
     input.priority,
-    misc ? null : dateOrNull(input.due_date),
+    dateOrNull(input.due_date),
     status,
     status === "done" ? 1 : 0, // is_done always follows status
-    mentionsValue(misc ? [] : input.mentions),
+    mentionsValue(input.mentions),
   ];
 }
 
 /** Adds a task, optionally already planned for a day (the Today page's "New task"). Returns its id. */
 export async function addTask(input: TaskInput, plannedFor: string | null = null): Promise<number> {
   const db = await getDb();
+  const values = taskValues(input);
   const result = await db.execute(
     `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, mentions, planned_for)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [...taskValues(input), plannedFor]
+    [...values, plannedFor]
   );
+  await syncMilestones([values[1] as number | null]);
   return result.lastInsertId!;
 }
 
 export async function updateTask(id: number, input: TaskInput): Promise<void> {
   const db = await getDb();
+  const before = await taskMilestoneId(id);
+  const values = taskValues(input);
   await db.execute(
     `UPDATE tasks SET project_id = $1, milestone_id = $2, title = $3, priority = $4, due_date = $5,
        status = $6, is_done = $7, mentions = $8
      WHERE id = $9`,
-    [...taskValues(input), id]
+    [...values, id]
   );
+  await syncMilestones([before, values[1] as number | null]);
 }
 
 /** The checkbox: done, or back to To do. */
@@ -523,6 +581,7 @@ export async function setTaskDone(id: number, done: boolean): Promise<void> {
 export async function setTaskStatus(id: number, status: TaskStatus): Promise<void> {
   const db = await getDb();
   await db.execute("UPDATE tasks SET is_done = $1, status = $2 WHERE id = $3", [status === "done" ? 1 : 0, status, id]);
+  await syncMilestones([await taskMilestoneId(id)]);
 }
 
 /**
@@ -532,6 +591,7 @@ export async function setTaskStatus(id: number, status: TaskStatus): Promise<voi
 export async function moveTaskOnBoard(id: number, status: TaskStatus, orderedIds: number[]): Promise<void> {
   const db = await getDb();
   await db.execute("UPDATE tasks SET status = $1, is_done = $2 WHERE id = $3", [status, status === "done" ? 1 : 0, id]);
+  await syncMilestones([await taskMilestoneId(id)]);
   if (orderedIds.length === 0) return;
   const n = orderedIds.length;
   const cases = orderedIds.map((_, i) => `WHEN $${2 * i + 1} THEN $${2 * i + 2}`).join(" ");
@@ -550,7 +610,16 @@ export async function setTasksPlanned(ids: number[], day: string | null): Promis
   await db.execute(`UPDATE tasks SET planned_for = $1 WHERE id IN (${placeholders})`, [day, ...ids]);
 }
 
-export const deleteTask = (id: number) => deleteWithUndo("tasks", id);
+/** Deleting the last open task completes its milestone; Undo opens it again. */
+export async function deleteTask(id: number): Promise<Undo> {
+  const milestoneId = await taskMilestoneId(id);
+  const undo = await deleteWithUndo("tasks", id);
+  await syncMilestones([milestoneId]);
+  return async () => {
+    await undo();
+    await syncMilestones([milestoneId]);
+  };
+}
 
 // ---------- Stash: tasks parked for later, hidden everywhere but their project's Stash section ----------
 
@@ -570,8 +639,11 @@ export async function stashTask(id: number): Promise<Undo> {
   const db = await getDb();
   const [row] = await db.select<{ planned_for: string | null }[]>("SELECT planned_for FROM tasks WHERE id = $1", [id]);
   await db.execute("UPDATE tasks SET stashed_at = datetime('now'), planned_for = NULL WHERE id = $1", [id]);
+  const milestoneId = await taskMilestoneId(id);
+  await syncMilestones([milestoneId]);
   return async () => {
     await db.execute("UPDATE tasks SET stashed_at = NULL, planned_for = $1 WHERE id = $2", [row?.planned_for ?? null, id]);
+    await syncMilestones([milestoneId]);
   };
 }
 
@@ -579,6 +651,7 @@ export async function stashTask(id: number): Promise<Undo> {
 export async function unstashTask(id: number): Promise<void> {
   const db = await getDb();
   await db.execute("UPDATE tasks SET stashed_at = NULL WHERE id = $1", [id]);
+  await syncMilestones([await taskMilestoneId(id)]);
 }
 
 // ---------- Inbox ----------

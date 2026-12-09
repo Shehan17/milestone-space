@@ -172,11 +172,10 @@
         await reload();
       });
     } else {
-      const { id } = u.item;
-      await setMilestoneDone(id, true);
+      const undo = await setMilestoneDone(u.item.id, true);
       await reload();
       toast.undo("Milestone reached", async () => {
-        await setMilestoneDone(id, false);
+        await undo();
         await reload();
       });
     }
@@ -290,9 +289,16 @@
     await reload();
   }
 
+  /** Ticking a milestone also completes its open tasks, so that comes with Undo. */
   async function toggleMilestone(m: Milestone) {
-    await setMilestoneDone(m.id, !m.is_done);
+    const undo = await setMilestoneDone(m.id, !m.is_done);
     await reload();
+    if (!m.is_done && milestoneProgress(m.id).total > 0) {
+      toast.undo("Milestone reached", async () => {
+        await undo();
+        await reload();
+      });
+    }
   }
 
   async function removeMilestone() {

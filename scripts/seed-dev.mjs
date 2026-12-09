@@ -199,9 +199,9 @@ const details = [
   { project: "aws", label: "Exam code", value: "CLF-C02" },
 ];
 
-// Misc tasks: small everyday jobs with no project (just a title and a priority; no due date).
+// Misc tasks: small everyday jobs with no project (a title, a priority and maybe a due date).
 const miscTasks = [
-  { title: "Renew the domain for the portfolio", priority: "high" },
+  { title: "Renew the domain for the portfolio", priority: "high", due: 2 },
   { title: "Pay the internet bill", priority: "medium", plan: 0 },
   { title: "Update Windows and restart", priority: "low" },
   { title: "Back up the phone photos", priority: "low", done: true },
@@ -244,8 +244,8 @@ try {
     if (has("SELECT 1 FROM tasks WHERE project_id IS NULL AND title = ?", t.title)) continue;
     const status = t.done ? "done" : "todo";
     insert(
-      `INSERT INTO tasks (project_id, title, priority, status, is_done, planned_for) VALUES (NULL, ?, ?, ?, ?, ?)`,
-      t.title, t.priority, status, status === "done" ? 1 : 0, due(t.plan ?? null)
+      `INSERT INTO tasks (project_id, title, priority, due_date, status, is_done, planned_for) VALUES (NULL, ?, ?, ?, ?, ?, ?)`,
+      t.title, t.priority, due(t.due ?? null), status, status === "done" ? 1 : 0, due(t.plan ?? null)
     );
   }
   for (const item of inboxItems) {

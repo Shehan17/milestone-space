@@ -1,7 +1,7 @@
 <!--
   Misc: small everyday jobs that don't belong to a project (update Windows, check a bill). They are
   tasks with no project, so the sun puts them on today's plan like any other task. A Misc task is
-  just a title and a priority (no milestone, status or due date) and doesn't show in All tasks.
+  just a title, a priority, an optional due date and mentions (no milestone or status) and doesn't show in All tasks.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -14,7 +14,7 @@
   import TaskForm, { emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
   import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTaskStatus, setTasksPlanned, updateTask } from "$lib/db";
-  import { todayString } from "$lib/dates";
+  import { daysUntil, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
@@ -42,8 +42,19 @@
 
   const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
-  // Higher priority first, then oldest first.
-  let open = $derived(tasks.filter((t) => !t.is_done).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.id - b.id));
+  // Overdue or due within 3 days first (earliest first), then higher priority, then oldest first.
+  const isDueSoon = (t: Task) => t.due_date !== null && daysUntil(t.due_date) <= 3;
+  let open = $derived(
+    tasks
+      .filter((t) => !t.is_done)
+      .sort(
+        (a, b) =>
+          Number(isDueSoon(b)) - Number(isDueSoon(a)) ||
+          (isDueSoon(a) && isDueSoon(b) ? a.due_date!.localeCompare(b.due_date!) : 0) ||
+          PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+          a.id - b.id
+      )
+  );
   let done = $derived(tasks.filter((t) => t.is_done).sort((a, b) => b.id - a.id));
 
   // ----- Add -----
