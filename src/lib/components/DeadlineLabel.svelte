@@ -13,11 +13,13 @@
     empty?: string;
     /** 12px text for tight spots like the Today widget (the smallest size on the type scale). */
     small?: boolean;
+    /** Take the size of the line it sits in (the project page's header). */
+    inherit?: boolean;
   }
 
-  let { date, done = false, empty = "", small = false }: Props = $props();
+  let { date, done = false, empty = "", small = false, inherit = false }: Props = $props();
 
-  let size = $derived(small ? "text-2xs" : "text-xs");
+  let size = $derived(inherit ? "" : small ? "text-2xs" : "text-xs");
 
   const toneClass = {
     overdue: "font-medium text-danger",

@@ -13,7 +13,7 @@
   import ProgressBar from "$lib/components/ProgressBar.svelte";
   import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
+  import SkeletonCards from "$lib/components/SkeletonCards.svelte";
   import StatusBadge from "$lib/components/StatusBadge.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import {
@@ -190,8 +190,8 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
       <FilterPills options={typeTabs} value={typeFilter} onchange={setTypeFilter} label="Project category" />
-      <a href="/categories" class="inline-flex items-center gap-1.5 text-xs text-muted transition-colors duration-150 hover:text-strong" title="Rename, reorder or add categories (G then K)">
-        <Icon name="edit" size={13} />Edit categories
+      <a href="/categories" class="btn btn-ghost" title="Rename, reorder or add categories (G then K)">
+        <Icon name="edit" size={15} />Edit categories
       </a>
       {#if filterClient}
         <span class="pill pill-on pr-1.5">
@@ -211,29 +211,31 @@
   </div>
 
   {#if !loaded}
-    <div class="card"><Skeleton /></div>
+    <SkeletonCards />
   {:else if visible.length > 0}
     <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-3.5">
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
-        <!-- The link covers the whole card; the buttons sit above it. -->
-        <article
-          class="group relative flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5 transition-colors duration-150 hover:border-line-strong hover:bg-hover"
-        >
+        <!-- The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring. -->
+        <article class="card-link group relative flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5 shadow-card">
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
           <div class="flex items-center gap-3">
             <ProjectAvatar name={project.name} color={project.color} />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-strong">{project.name}</p>
+              <p class="truncate font-semibold text-strong" title={project.name}>{project.name}</p>
+              <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
               <p class="flex min-w-0 items-center gap-1.5 text-xs text-faint">
                 <CategoryIcon icon={project.category_icon} size={12} />
-                <span class="truncate">{project.category_name ?? "Project"}{#if project.client_name}&nbsp;· {project.client_name}{/if}</span>
+                <span class="truncate">{project.category_name ?? "Project"}</span>
+                {#if project.client_name}
+                  <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
+                {/if}
               </p>
             </div>
             <div class="relative flex shrink-0 items-center gap-0.5">
               {#if project.local_path}
                 {@const path = project.local_path}
-                <span class="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                <span class="reveal flex gap-0.5">
                   <button type="button" class="icon-btn" aria-label="Open folder" title="Open folder" onclick={() => openPath(openFolder, path)}>
                     <Icon name="folder" size={16} />
                   </button>
@@ -244,7 +246,7 @@
               {/if}
               <button
                 type="button"
-                class="icon-btn {project.pinned_at ? 'text-accent-text' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}"
+                class="icon-btn {project.pinned_at ? 'text-accent-text' : 'reveal'}"
                 aria-label={project.pinned_at ? "Unpin" : "Pin to Today"}
                 aria-pressed={!!project.pinned_at}
                 title={project.pinned_at ? "Unpin" : "Pin to Today"}
@@ -254,13 +256,17 @@
               </button>
             </div>
           </div>
-          <div class="flex items-center gap-2.5" title="{done} of {project.task_count} tasks done">
-            <ProgressBar {done} total={project.task_count} color={project.color} />
-            <span class="text-xs text-muted tabular-nums">{project.open_task_count} open</span>
-          </div>
+          {#if project.task_count > 0}
+            <div class="flex items-center gap-2.5" title="{done} of {project.task_count} tasks done">
+              <ProgressBar {done} total={project.task_count} color={project.color} />
+              <span class="text-xs text-muted tabular-nums">{project.open_task_count} open</span>
+            </div>
+          {:else}
+            <p class="text-xs text-faint">No tasks yet</p>
+          {/if}
           <div class="flex items-center justify-between gap-3">
             <StatusBadge status={project.status} />
-            <DeadlineLabel date={project.deadline} done={project.status === "completed"} empty="No date" />
+            <DeadlineLabel date={project.deadline} done={project.status === "completed"} />
           </div>
         </article>
       {/each}

@@ -473,7 +473,7 @@
    * (the parent needs `group`). They fade in; from the keyboard, Tab still reaches them.
    */
   .reveal {
-    @apply opacity-0 transition-opacity duration-150 ease-ui group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100;
+    @apply transition-control opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100;
   }
   /* A row of filters and views above a list: every control in it is 36px tall. */
   .toolbar {
