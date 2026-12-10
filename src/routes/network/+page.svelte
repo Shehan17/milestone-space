@@ -196,7 +196,7 @@
         </div>
       {:else}
         {#if search.trim()}
-          <EmptyState compact message="No one matches “{search.trim()}”" action={{ label: "Clear search", onclick: () => (search = "") }} />
+          <EmptyState icon="search" compact message="No one matches “{search.trim()}”" action={{ label: "Clear search", onclick: () => (search = "") }} />
         {:else}
           <EmptyState
             icon="clients"

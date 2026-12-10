@@ -367,7 +367,7 @@
   {/if}
 </Modal>
 
-<Modal
+<Modal size="lg"
   open={taskFormOpen}
   title={editingTaskId === null ? "New task" : "Edit task"}
   submitLabel={editingTaskId === null ? "Add task" : "Save"}

@@ -823,6 +823,7 @@
               />
             {:else}
               <EmptyState
+                icon="flag"
                 message="No tasks in this milestone"
                 action={{ label: "Show all tasks", onclick: () => (milestoneFilter = "all") }}
               />
@@ -973,7 +974,7 @@
   </p>
 </Modal>
 
-<Modal
+<Modal size="lg"
   open={taskFormOpen}
   title={editingTaskId === null ? "New task" : "Edit task"}
   submitLabel={editingTaskId === null ? "Add task" : "Save"}

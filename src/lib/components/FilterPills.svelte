@@ -46,7 +46,7 @@
     >
       {#if option.icon}<span class="{selected ? 'text-accent-text' : 'text-faint'}"><CategoryIcon icon={option.icon} /></span>{/if}
       {option.label}
-      {#if option.count !== undefined}<span class="text-xs font-normal text-faint tabular-nums">{option.count}</span>{/if}
+      {#if option.count !== undefined}<span class="text-xs font-normal tabular-nums {selected ? 'text-accent-text' : 'text-faint'}">{option.count}</span>{/if}
     </button>
   {/each}
 </div>

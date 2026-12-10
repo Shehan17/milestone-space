@@ -78,30 +78,29 @@
 
 <!-- A Misc task is just a title, people, a priority and a due date: no milestone or board status (db.ts drops them). -->
 {#if values.project_id !== null}
-  <Field label="Milestone">
-    <select class="input" bind:value={values.milestone_id} disabled={projectMilestones.length === 0}>
-      <option value={null}>{projectMilestones.length === 0 ? "This project has no milestones" : "No milestone"}</option>
-      {#each projectMilestones as milestone (milestone.id)}
-        <option value={milestone.id}>{milestone.title}</option>
-      {/each}
-    </select>
-  </Field>
+  <div class="grid gap-4 sm:grid-cols-[3fr_2fr]">
+    <Field label="Milestone">
+      <select class="input" bind:value={values.milestone_id} disabled={projectMilestones.length === 0}>
+        <option value={null}>{projectMilestones.length === 0 ? "No milestones yet" : "No milestone"}</option>
+        {#each projectMilestones as milestone (milestone.id)}
+          <option value={milestone.id}>{milestone.title}</option>
+        {/each}
+      </select>
+    </Field>
+    <Field label="Status">
+      <select class="input" bind:value={values.status}>
+        {#each TASK_STATUSES as status (status)}
+          <option value={status}>{TASK_STATUS_LABELS[status]}</option>
+        {/each}
+      </select>
+    </Field>
+  </div>
 {/if}
 
 <div>
   <span class="mb-1 block text-xs font-medium text-muted" aria-hidden="true">Priority</span>
   <FilterPills options={priorityOptions} bind:value={values.priority} label="Priority" />
 </div>
-
-{#if values.project_id !== null}
-  <Field label="Status">
-    <select class="input" bind:value={values.status}>
-      {#each TASK_STATUSES as status (status)}
-        <option value={status}>{TASK_STATUS_LABELS[status]}</option>
-      {/each}
-    </select>
-  </Field>
-{/if}
 
 <Field label="Due date" for="{uid}-due">
   <DateInput id="{uid}-due" bind:value={values.due_date} />

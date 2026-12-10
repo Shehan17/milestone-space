@@ -250,6 +250,7 @@
       </ul>
     {:else}
       <EmptyState
+        icon="sun"
         compact
         message="Nothing for today"
         hint="Add a task below to get started."

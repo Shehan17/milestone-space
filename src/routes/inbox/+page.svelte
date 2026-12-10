@@ -147,7 +147,7 @@
     {/if}
   </div>
 </div>
-<Modal
+<Modal size="lg"
   open={converting !== null}
   title="Make task"
   description="Turns this item into a task and takes it out of the Inbox."

@@ -130,6 +130,7 @@
   {:else}
     {#if loaded}
       <EmptyState
+        icon="link"
         compact
         message="No links yet"
         hint="Keep the repository, designs and docs one click away."

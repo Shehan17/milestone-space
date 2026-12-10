@@ -36,11 +36,12 @@
   }
 
   const styles = {
+    // 36px tall in all, like the pills and inputs it sits next to. The chosen option is a raised tile.
     segmented: {
-      group: "inline-flex max-w-full overflow-x-auto rounded-control border border-line bg-chrome p-0.75",
-      button: "h-8 rounded-[0.3125rem] px-3.5 text-ui font-medium",
-      on: "bg-selected text-strong",
-      off: "text-muted hover:text-strong",
+      group: "inline-flex h-9 max-w-full overflow-x-auto rounded-control border border-line bg-chrome p-0.75",
+      button: "h-full rounded-inset px-3.5 text-ui font-medium",
+      on: "bg-raised text-strong shadow-card",
+      off: "text-muted hover:bg-hover hover:text-strong",
     },
     underline: {
       // The line is an inset shadow, not a border, so the selected tab's border can cover it without
@@ -62,7 +63,7 @@
     <button
       bind:this={buttons[i]}
       type="button"
-      class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap transition-colors duration-150 {style.button} {selected
+      class="transition-control inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap {style.button} {selected
         ? style.on
         : style.off}"
       aria-pressed={selected}
@@ -73,7 +74,7 @@
       {#if option.icon}<Icon name={option.icon} size={14} />{/if}
       {option.label}
       {#if option.count !== undefined && option.count !== ""}
-        <span class="text-xs font-normal text-faint tabular-nums">{option.count}</span>
+        <span class="text-xs font-normal tabular-nums {selected ? 'text-muted' : 'text-faint'}">{option.count}</span>
       {/if}
     </button>
   {/each}

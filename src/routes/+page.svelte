@@ -425,7 +425,7 @@
   </div>
 {/snippet}
 
-<PageHeader small title={greeting} subtitle={summary || " "}>
+<PageHeader title={greeting} subtitle={summary || " "}>
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openPicker} title="Pick today's tasks (P)">
       <Icon name="sun" size={18} />Plan my day
@@ -531,6 +531,7 @@
         {:else}
           <div class="border-t border-line">
             <EmptyState
+              icon="sun"
               message="Nothing planned yet"
               hint={needsAttention.length > 0
                 ? "Some tasks need attention. Add them below, or pick a few from your projects."
@@ -679,6 +680,7 @@
       {/each}
       {#if matching.length === 0}
         <EmptyState
+          icon={candidates.length === 0 ? "check-circle" : "search"}
           compact
           message={candidates.length === 0 ? "No open tasks left to pick" : "No tasks match your search"}
           hint={candidates.length === 0 ? "Everything open is already on today's list." : undefined}
@@ -688,7 +690,7 @@
   {/if}
 </Modal>
 
-<Modal open={editOpen} title="Edit task" onclose={() => (editOpen = false)} onsubmit={saveEdit} ondelete={deleteEditing}>
+<Modal size="lg" open={editOpen} title="Edit task" onclose={() => (editOpen = false)} onsubmit={saveEdit} ondelete={deleteEditing}>
   {#snippet aside()}
     {@const p = projects.find((x) => x.id === draft.project_id)}
     {#if p}<span class="flex min-w-0 items-center gap-1.5"><ProjectDot color={p.color} /><span class="truncate">{p.name}</span></span>{/if}

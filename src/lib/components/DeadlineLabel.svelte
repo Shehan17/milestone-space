@@ -11,13 +11,13 @@
     done?: boolean;
     /** Text for no date. By default nothing is shown, which keeps lists quiet. */
     empty?: string;
-    /** 11px text for tight spots like the Today widget (below the type scale on purpose). */
+    /** 12px text for tight spots like the Today widget (the smallest size on the type scale). */
     small?: boolean;
   }
 
   let { date, done = false, empty = "", small = false }: Props = $props();
 
-  let size = $derived(small ? "text-[0.6875rem] leading-4" : "text-xs");
+  let size = $derived(small ? "text-2xs" : "text-xs");
 
   const toneClass = {
     overdue: "font-medium text-danger",

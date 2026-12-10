@@ -271,14 +271,14 @@
         {:else if statusFilter === "open" && !filtered}
           <EmptyState icon="check-circle" message="All done" hint="No open tasks left. Nice." />
         {:else}
-          <EmptyState message="No tasks match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
+          <EmptyState icon="search" message="No tasks match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
         {/if}
       </div>
     {/each}
   {/if}
 </div>
 
-<Modal
+<Modal size="lg"
   open={formOpen}
   title={editingId === null ? "New task" : "Edit task"}
   submitLabel={editingId === null ? "Add task" : "Save"}

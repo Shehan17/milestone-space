@@ -33,7 +33,7 @@
     return href === "/" ? path === "/" : path.startsWith(href);
   }
 
-  const itemClass = "flex w-full cursor-pointer items-center rounded-control transition-colors duration-150";
+  const itemClass = "transition-control flex w-full cursor-pointer items-center rounded-control active:translate-y-px";
 
   async function hideCaptureTip() {
     await updateSettings({ sidebar_capture_tip: false });
@@ -47,9 +47,9 @@
     href={link.href}
     title={collapsed ? `${link.label} (G then ${link.key})` : `G then ${link.key}`}
     aria-current={active ? "page" : undefined}
-    class="{itemClass} h-10 gap-3 text-sm {collapsed ? 'justify-center' : 'px-3'} {active
-      ? 'bg-selected font-semibold text-strong'
-      : 'text-muted hover:bg-selected hover:text-strong'}"
+    class="{itemClass} relative h-10 gap-3 text-sm {collapsed ? 'justify-center' : 'px-3'} {active
+      ? 'bg-selected font-semibold text-strong before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
+      : 'text-muted hover:bg-hover hover:text-strong'}"
   >
     <span class="relative {active ? 'text-accent-text' : ''}">
       <Icon name={link.icon} size={18} />
@@ -132,7 +132,7 @@
     <div class="flex gap-1 {collapsed ? 'flex-col items-center' : ''}">
       <button
         type="button"
-        class="{itemClass} h-8 gap-2 text-xs text-faint hover:bg-selected hover:text-strong {collapsed ? 'justify-center' : 'flex-1 px-3'}"
+        class="{itemClass} h-8 gap-2 text-xs text-faint hover:bg-hover hover:text-strong {collapsed ? 'justify-center' : 'flex-1 px-3'}"
         title="Keyboard shortcuts (?)"
         onclick={() => (helpState.open = true)}
       >
@@ -143,7 +143,7 @@
       {#if !sidebar.narrow}
         <button
           type="button"
-          class="{itemClass} size-8 shrink-0 justify-center text-faint hover:bg-selected hover:text-strong"
+          class="{itemClass} size-8 shrink-0 justify-center text-faint hover:bg-hover hover:text-strong"
           title={collapsed ? "Expand sidebar ([)" : "Collapse sidebar ([)"}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}

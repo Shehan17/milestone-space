@@ -189,6 +189,6 @@
   {/if}
 </div>
 
-<Modal open={editingId !== null} title="Edit task" onclose={() => (editingId = null)} onsubmit={saveEdit} ondelete={deleteEditing}>
+<Modal size="lg" open={editingId !== null} title="Edit task" onclose={() => (editingId = null)} onsubmit={saveEdit} ondelete={deleteEditing}>
   <TaskForm bind:values={draft} {projects} {milestones} />
 </Modal>

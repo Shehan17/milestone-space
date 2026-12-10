@@ -275,9 +275,10 @@
           action={{ label: "New project", icon: "plus", primary: true, onclick: openNew }}
         />
       {:else if filtered}
-        <EmptyState message="No projects match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
+        <EmptyState icon="search" message="No projects match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
       {:else}
         <EmptyState
+          icon="projects"
           message="No open projects"
           hint="Completed projects are under Archive."
           action={{ label: "New project", icon: "plus", onclick: openNew }}

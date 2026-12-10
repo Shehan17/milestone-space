@@ -174,49 +174,54 @@
     <FilterPills options={KINDS} bind:value={quickAdd.kind} onchange={fitProject} label="What to add" />
     <span class="ml-auto hidden shrink-0 items-center gap-1 pt-1 text-xs text-faint sm:inline-flex" title="Change what to add from the text field"><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd></span>
   </div>
-  <input
-    bind:this={input}
-    class="h-14 w-full bg-transparent px-1 text-lg text-strong outline-none placeholder:text-faint"
-    bind:value={text}
-    placeholder={kind.placeholder}
-    aria-label={kind.placeholder}
-    autocomplete="off"
-    data-autofocus
-    onkeydown={oninputkeydown}
-    oninput={trackCaret}
-    onkeyup={trackCaret}
-    onclick={trackCaret}
-  />
-  {#if hint}
-    <!-- Typing an @name: what Tab picks, or the new Team member it makes on save. -->
-    <p class="!mt-1 flex items-center gap-2 px-1 pb-2 text-xs text-muted" aria-live="polite">
-      {#if hint.matches.length > 0}
-        <kbd class="kbd">Tab</kbd>
-        <span class="inline-flex min-w-0 items-center gap-1.5 text-strong"><Icon name="user" size={12} /><span class="truncate">{hint.matches[0].name}</span></span>
-        {#if hint.matches.length > 1}<span class="truncate text-faint">or {hint.matches.slice(1, 3).map((c) => c.name).join(", ")}</span>{/if}
-      {:else if hint.query.trim()}
-        <Icon name="plus" size={12} /><span class="truncate">New team member “{hint.query.trim()}”, saved with the task</span>
-      {:else}
-        <span class="truncate">Type a name to put someone on the task</span>
-      {/if}
-    </p>
-  {/if}
-  {#if picksProject(quickAdd.kind)}
-    {#if projectIds.length > 0}
-      <label class="!mt-1 flex flex-wrap items-center gap-2 px-1 pb-2 text-xs text-faint">
-        Project
-        <select class="input input-sm w-auto max-w-64 min-w-0 truncate" bind:value={projectId}>
-          {#if quickAdd.kind === "today"}<option value={null}>{MISC_LABEL}</option>{/if}
-          {#each projects as project (project.id)}
-            <option value={project.id}>{project.name}</option>
-          {/each}
-        </select>
-        <span class="inline-flex items-center gap-1" title="Change the project from the text field"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> to change</span>
-      </label>
-    {:else}
-      <p class="!mt-1 px-1 pb-2 text-xs text-faint">No active projects yet. Pick {MISC_LABEL}, or add a New project first.</p>
+  <!-- One field: the text, then the @name hint and the project under it. Its edge lights up while typing. -->
+  <div
+    class="transition-control rounded-item border border-line-strong bg-field focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
+  >
+    <input
+      bind:this={input}
+      class="h-13 w-full bg-transparent px-3.5 text-lg text-strong outline-none placeholder:text-faint"
+      bind:value={text}
+      placeholder={kind.placeholder}
+      aria-label={kind.placeholder}
+      autocomplete="off"
+      data-autofocus
+      onkeydown={oninputkeydown}
+      oninput={trackCaret}
+      onkeyup={trackCaret}
+      onclick={trackCaret}
+    />
+    {#if hint}
+      <!-- Typing an @name: what Tab picks, or the new Team member it makes on save. -->
+      <p class="-mt-1 flex items-center gap-2 px-3.5 pb-3 text-xs text-muted" aria-live="polite">
+        {#if hint.matches.length > 0}
+          <kbd class="kbd">Tab</kbd>
+          <span class="inline-flex min-w-0 items-center gap-1.5 text-strong"><Icon name="user" size={12} /><span class="truncate">{hint.matches[0].name}</span></span>
+          {#if hint.matches.length > 1}<span class="truncate text-faint">or {hint.matches.slice(1, 3).map((c) => c.name).join(", ")}</span>{/if}
+        {:else if hint.query.trim()}
+          <Icon name="plus" size={12} /><span class="truncate">New team member “{hint.query.trim()}”, saved with the task</span>
+        {:else}
+          <span class="truncate">Type a name to put someone on the task</span>
+        {/if}
+      </p>
     {/if}
-  {/if}
+    {#if picksProject(quickAdd.kind)}
+      {#if projectIds.length > 0}
+        <label class="flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-2.5 text-xs text-faint">
+          Project
+          <select class="input input-sm w-auto max-w-64 min-w-0 truncate" bind:value={projectId}>
+            {#if quickAdd.kind === "today"}<option value={null}>{MISC_LABEL}</option>{/if}
+            {#each projects as project (project.id)}
+              <option value={project.id}>{project.name}</option>
+            {/each}
+          </select>
+          <span class="inline-flex items-center gap-1" title="Change the project from the text field"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> to change</span>
+        </label>
+      {:else}
+        <p class="border-t border-line px-3.5 py-2.5 text-xs text-faint">No active projects yet. Pick {MISC_LABEL}, or add a New project first.</p>
+      {/if}
+    {/if}
+  </div>
 
   {#snippet footer()}
     {#if quickAdd.kind === "idea"}
