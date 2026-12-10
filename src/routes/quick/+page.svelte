@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { fade } from "svelte/transition";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import FilterPills from "$lib/components/FilterPills.svelte";
   import Icon, { type IconName } from "$lib/components/Icon.svelte";
@@ -31,6 +32,7 @@
     wheelStepper,
     type QuickAddKind,
   } from "$lib/quickadd.svelte";
+  import { ms } from "$lib/motion";
   import { isArchived } from "$lib/settings.svelte";
   import { openInMain } from "$lib/system";
   import { MISC_LABEL, type Client, type Milestone, type Project } from "$lib/types";
@@ -335,10 +337,12 @@
           label="What to add"
         />
       </div>
-      <!-- Picked with ← / →, it looks like a chosen pill. -->
+      <!-- Round like the pills next to it; picked with ← / →, it looks like a chosen one. -->
       <button
         type="button"
-        class="icon-btn size-8 {openPicked ? 'bg-accent/12 text-accent-text-strong ring-1 ring-accent hover:bg-accent/20 hover:text-accent-text-strong' : ''}"
+        class="icon-btn size-9 rounded-full border {openPicked
+          ? 'border-accent bg-accent/12 text-accent-text-strong hover:bg-accent/18 hover:text-accent-text-strong'
+          : 'border-line hover:border-line-strong'}"
         aria-label="Open MilestoneSpace"
         title="Open MilestoneSpace"
         onclick={openApp}
@@ -399,12 +403,12 @@
       {/if}
     </div>
   </div>
-  <!-- The bottom bar: the same height whether it shows an error, "Added to …" or the keys. -->
+  <!-- The bottom bar: the same height whether it shows an error, "Added to …" or the keys. Each fades in. -->
   {#if error}
-    <p class="flex h-8 items-center border-t border-line bg-chrome px-5 text-2xs text-danger" title={error}><span class="truncate">{error}</span></p>
+    <p class="flex h-8 items-center border-t border-line bg-chrome px-5 text-2xs text-danger" title={error} in:fade={{ duration: ms() }}><span class="truncate">{error}</span></p>
   {:else if hint}
     <!-- Typing an @name: what Tab picks, or the new Team member it makes on Enter. -->
-    <p class="flex h-8 items-center gap-2 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-muted" aria-live="polite">
+    <p class="flex h-8 items-center gap-2 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-muted" aria-live="polite" in:fade={{ duration: ms() }}>
       {#if hint.matches.length > 0}
         <kbd class="kbd kbd-sm">Tab</kbd>
         <span class="inline-flex min-w-0 items-center gap-1.5 text-strong"><Icon name="user" size={12} /><span class="truncate">{hint.matches[0].name}</span></span>
@@ -416,11 +420,11 @@
       {/if}
     </p>
   {:else if addedTo}
-    <p class="flex h-8 items-center gap-1.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-success" role="status">
+    <p class="flex h-8 items-center gap-1.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-success" role="status" in:fade={{ duration: ms() }}>
       <Icon name="check-circle" size={13} /><span class="truncate">Added to {addedTo}. Type the next one, or Esc to close.</span>
     </p>
   {:else}
-    <p class="flex h-8 items-center gap-2.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-faint">
+    <p class="flex h-8 items-center gap-2.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-faint" in:fade={{ duration: ms() }}>
       <span class="inline-flex items-center gap-1.5"
         ><kbd class="kbd kbd-sm">Enter</kbd> {openPicked ? "open MilestoneSpace" : isTask ? "add task" : "save to Inbox"}</span
       >

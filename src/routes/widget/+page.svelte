@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem } from "@tauri-apps/api/menu";
@@ -20,6 +21,7 @@
   import { todayString } from "$lib/dates";
   import { addTask, DB_CHANGED, getProjects, getTasks, setTaskDone } from "$lib/db";
   import { notifyDataChangedEverywhere, projectChoices, projectStep, stepIn, wheelStepper } from "$lib/quickadd.svelte";
+  import { ms } from "$lib/motion";
   import { isArchived, setWidgetOnTop, setWidgetShown, settings } from "$lib/settings.svelte";
   import { openInMain } from "$lib/system";
   import { byTodayOrder, MISC_COLOR, MISC_LABEL, type Project, type Task } from "$lib/types";
@@ -194,6 +196,16 @@
 
 <svelte:window onfocus={checkDay} />
 
+{#snippet doneToggle(task: Task)}
+  <input
+    type="checkbox"
+    class="check-round size-5 {task.is_done ? dim : ''}"
+    checked={task.is_done}
+    onchange={() => toggle(task)}
+    aria-label="Mark {task.title} as done"
+  />
+{/snippet}
+
 <div class="flex h-screen flex-col overflow-hidden border border-line-strong bg-surface">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="flex shrink-0 items-center gap-3 border-b border-line bg-chrome py-2.5 pr-2 pl-3.5 select-none" onmousedown={onheaderdown}>
@@ -217,21 +229,12 @@
 
   <div class="min-h-0 flex-1 overflow-y-auto">
     {#if !loaded}
-      <Skeleton rows={3} />
+      <Skeleton rows={3} variant="compact" />
     {:else if todayTasks.length > 0}
       <ul class="divide-y divide-line">
         {#each todayTasks as task (task.id)}
-          {#snippet doneToggle()}
-            <input
-              type="checkbox"
-              class="check-round size-5 {task.is_done ? dim : ''}"
-              checked={task.is_done}
-              onchange={() => toggle(task)}
-              aria-label="Mark {task.title} as done"
-            />
-          {/snippet}
-          <li class="group flex items-center gap-2.5 px-4.5 py-2 transition-colors duration-150 even:bg-canvas/50 hover:bg-hover">
-            {#if checkLeft}{@render doneToggle()}{/if}
+          <li class="group flex items-center gap-2.5 px-4.5 py-2 transition-colors duration-150 hover:bg-hover" animate:flip={{ duration: ms() }}>
+            {#if checkLeft}{@render doneToggle(task)}{/if}
             <button
               type="button"
               class="min-w-0 flex-1 cursor-pointer rounded-control text-left {task.is_done ? dim : ''}"
@@ -239,12 +242,12 @@
               onclick={() => openTask(task)}
             >
               <span class="block truncate text-ui {task.is_done ? 'text-faint line-through' : 'text-fg'}">{task.title}</span>
-              <span class="flex items-center gap-1.5 truncate text-[0.625rem] leading-3.5 text-faint">
+              <span class="flex items-center gap-1.5 truncate text-2xs text-faint">
                 <ProjectDot color={task.project_color ?? MISC_COLOR} /><span class="truncate">{task.project_name ?? MISC_LABEL}</span>
               </span>
             </button>
             {#if !task.is_done}<span class="shrink-0"><DeadlineLabel date={task.due_date} small /></span>{/if}
-            {#if !checkLeft}{@render doneToggle()}{/if}
+            {#if !checkLeft}{@render doneToggle(task)}{/if}
           </li>
         {/each}
       </ul>
@@ -253,8 +256,8 @@
         icon="sun"
         compact
         message="Nothing for today"
-        hint="Add a task below to get started."
-        action={{ label: "Open MilestoneSpace", onclick: () => attempt(() => openInMain("/")) }}
+        hint="Add one below, or pick a few from your projects."
+        action={{ label: "Plan my day", icon: "sun", onclick: () => attempt(() => openInMain("/?plan=1")) }}
       />
     {/if}
   </div>
@@ -262,7 +265,7 @@
   {#if error || loadError}
     <p class="truncate border-t border-line bg-chrome px-3.5 py-1.5 text-xs text-danger" title={error || loadError}>{error || loadError}</p>
   {/if}
-  <!-- The project choice shows only while the field (or the choice itself) has the focus. -->
+  <!-- The project choice is always there (so the field keeps its width), and lights up while the field has the focus. -->
   <form
     class="group/add flex shrink-0 items-center gap-2 border-t border-line bg-chrome py-2 pr-2 pl-3.5 focus-within:border-t-accent"
     onsubmit={add}
@@ -280,7 +283,7 @@
     />
     <button
       type="button"
-      class="chip chip-on hidden max-w-32 shrink-0 items-center gap-1.5 group-focus-within/add:flex"
+      class="chip flex max-w-32 shrink-0 items-center gap-1.5 group-focus-within/add:border-accent/60 group-focus-within/add:bg-accent/15 group-focus-within/add:text-accent-text-strong"
       title="Project (↑ / ↓ or scroll in the field to change)"
       aria-live="polite"
       onclick={() => (projectId = stepIn(projectIds, projectId, 1))}
