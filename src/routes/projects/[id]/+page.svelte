@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
   import { SvelteSet } from "svelte/reactivity";
   import { goto, replaceState } from "$app/navigation";
   import { page } from "$app/state";
@@ -14,14 +15,17 @@
   import PriorityBadge from "$lib/components/PriorityBadge.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
   import ProjectDetails from "$lib/components/ProjectDetails.svelte";
+  import CategoryIcon from "$lib/components/CategoryIcon.svelte";
   import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
   import ProjectLinks from "$lib/components/ProjectLinks.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
+  import StatusBadge from "$lib/components/StatusBadge.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import TaskBoard from "$lib/components/TaskBoard.svelte";
   import TaskForm, { emptyTask } from "$lib/components/TaskForm.svelte";
+  import TaskPeople from "$lib/components/TaskPeople.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
   import {
     addMilestone,
@@ -47,15 +51,15 @@
     updateProject,
     updateTask,
   } from "$lib/db";
-  import { formatLongDate, todayString } from "$lib/dates";
+  import { formatDate, formatLongDate, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
+  import { peopleOnTasks } from "$lib/people";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { settings } from "$lib/settings.svelte";
   import { openFolder, openInVsCode } from "$lib/system";
   import { useShortcuts } from "$lib/shortcuts.svelte";
   import { toast } from "$lib/toast.svelte";
   import {
-    STATUS_LABELS,
     isClientCategory,
     validCategoryId,
     type Category,
@@ -76,6 +80,8 @@
   let tasks = $state<Task[]>([]);
   /** Tasks parked in this project's stash: shown only in the Stash section of the Tasks tab. */
   let stashed = $state<Task[]>([]);
+  /** Everyone on this project's tasks (not the stashed ones), most tasks first, for the header. */
+  let people = $derived(peopleOnTasks(tasks));
   let clients = $state<Client[]>([]);
   let categories = $state<Category[]>([]);
   let loaded = $state(false);
@@ -172,11 +178,10 @@
         await reload();
       });
     } else {
-      const { id } = u.item;
-      await setMilestoneDone(id, true);
+      const undo = await setMilestoneDone(u.item.id, true);
       await reload();
       toast.undo("Milestone reached", async () => {
-        await setMilestoneDone(id, false);
+        await undo();
         await reload();
       });
     }
@@ -224,7 +229,7 @@
   async function openProjectEdit() {
     if (!project) return;
     // Only the edit form needs them, so they load here rather than on every reload.
-    [clients, categories] = await Promise.all([getClients(), getCategories()]);
+    [clients, categories] = await Promise.all([getClients("client"), getCategories()]);
     projectDraft = {
       category_id: validCategoryId(project.category_id, categories),
       client_id: project.client_id,
@@ -290,9 +295,16 @@
     await reload();
   }
 
+  /** Ticking a milestone also completes its open tasks, so that comes with Undo. */
   async function toggleMilestone(m: Milestone) {
-    await setMilestoneDone(m.id, !m.is_done);
+    const undo = await setMilestoneDone(m.id, !m.is_done);
     await reload();
+    if (!m.is_done && milestoneProgress(m.id).total > 0) {
+      toast.undo("Milestone reached", async () => {
+        await undo();
+        await reload();
+      });
+    }
   }
 
   async function removeMilestone() {
@@ -455,43 +467,56 @@
       <ProjectAvatar name={project!.name} color={project!.color} size={44} />
     {/snippet}
     {#snippet meta()}
-      <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui text-muted">
-        <span class="truncate">
-          {project!.category_name ?? "Project"}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
+      <p class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-muted">
+        <StatusBadge status={project!.status} />
+        <span class="flex min-w-0 items-center gap-1.5">
+          <CategoryIcon icon={project!.category_icon} size={14} />
+          <span class="truncate">{project!.category_name ?? "Project"}</span>
         </span>
-        <span aria-hidden="true">·</span>
-        <span class={project!.status === "active" ? "text-accent-text" : ""}>{STATUS_LABELS[project!.status]}</span>
+        {#if project!.client_name && project!.client_id !== null}
+          <span aria-hidden="true">·</span>
+          <a
+            href="/network/{project!.client_id}"
+            class="truncate hover:text-strong hover:underline"
+            title="Open {project!.client_name} in your Network">{project!.client_name}</a
+          >
+        {/if}
         {#if project!.deadline}
           <span aria-hidden="true">·</span>
           <span class="inline-flex items-center gap-1" title="Project deadline">
-            Due <DeadlineLabel date={project!.deadline} done={project!.status === "completed"} />
+            Due <DeadlineLabel date={project!.deadline} done={project!.status === "completed"} inherit />
           </span>
+        {/if}
+        {#if people.length > 0}
+          <!-- The people on its tasks, so you see who's involved at a glance. -->
+          <span aria-hidden="true">·</span>
+          <span class="flex max-w-80 min-w-0"><TaskPeople mentions={people} /></span>
         {/if}
       </p>
     {/snippet}
     {#snippet actions()}
       {#if project!.local_path}
         {@const path = project!.local_path}
-        <button type="button" class="btn btn-ghost px-2.5 xl:px-3.5" title="Open {path} in Explorer (O)" onclick={() => openPath(openFolder, path)}>
+        <button type="button" class="btn btn-ghost h-10.5 px-2.5 xl:px-3.5" title="Open {path} in Explorer (O)" onclick={() => openPath(openFolder, path)}>
           <Icon name="folder" size={16} /><span class="hidden xl:inline">Open folder</span>
         </button>
-        <button type="button" class="btn btn-ghost px-2.5 xl:px-3.5" title="Open {path} in VS Code (V)" onclick={() => openPath(openInVsCode, path)}>
+        <button type="button" class="btn btn-ghost h-10.5 px-2.5 xl:px-3.5" title="Open {path} in VS Code (V)" onclick={() => openPath(openInVsCode, path)}>
           <Icon name="code" size={16} /><span class="hidden xl:inline">VS Code</span>
         </button>
       {/if}
       <button
         type="button"
-        class="btn btn-ghost px-2.5 xl:px-3.5 {project!.pinned_at ? 'text-accent-text' : ''}"
+        class="btn btn-ghost h-10.5 px-2.5 xl:px-3.5 {project!.pinned_at ? 'text-accent-text' : ''}"
         title={project!.pinned_at ? "Unpin" : "Pin to Today"}
         aria-pressed={!!project!.pinned_at}
         onclick={togglePinned}
       >
         <Icon name="pin" size={16} /><span class="hidden xl:inline">{project!.pinned_at ? "Pinned" : "Pin"}</span>
       </button>
-      <button type="button" class="btn btn-secondary" title="Edit project (E)" onclick={openProjectEdit}>
+      <button type="button" class="btn btn-secondary h-10.5" title="Edit project (E)" onclick={openProjectEdit}>
         <Icon name="edit" size={15} />Edit
       </button>
-      <button type="button" class="btn btn-primary btn-lg h-10" title="New task (N)" onclick={() => openNewTask()}>
+      <button type="button" class="btn btn-primary btn-lg" title="New task (N)" onclick={() => openNewTask()}>
         <Icon name="plus" size={18} />Add task
       </button>
     {/snippet}
@@ -517,44 +542,46 @@
   <div class="page space-y-5 pt-6 pb-12">
     {#if tab === "overview"}
       <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3.5">
-        <div class="card flex flex-col gap-3 p-4.5">
-          <p class="text-ui text-muted">Progress</p>
-          <p class="text-[1.875rem] leading-9 font-semibold text-strong tabular-nums">
+        <!-- Three cards, one layout: a label, the figure, a detail line, and a footer at the bottom. -->
+        <div class="card flex flex-col gap-1 p-4.5">
+          <p class="text-xs text-muted">Progress</p>
+          <p class="text-figure font-semibold text-strong tabular-nums">
             {tasks.length > 0 ? Math.round((doneTasks / tasks.length) * 100) : 0}%
           </p>
-          <div class="flex"><ProgressBar size="md" done={doneTasks} total={tasks.length} color={project.color} /></div>
-          <p class="text-xs text-faint">{@render taskCount(doneTasks, tasks.length)}</p>
+          <div class="flex pt-1"><ProgressBar size="md" done={doneTasks} total={tasks.length} color={project.color} /></div>
+          <p class="mt-auto pt-3 text-xs text-faint">{@render taskCount(doneTasks, tasks.length)}</p>
         </div>
 
-        <div class="card flex flex-col gap-1.5 p-4.5">
-          <p class="text-ui text-muted">Next milestone</p>
+        <div class="card flex flex-col gap-1 p-4.5">
+          <p class="text-xs text-muted">Next milestone</p>
           {#if nextMilestone}
             {@const progress = milestoneProgress(nextMilestone.id)}
             <button
               type="button"
-              class="cursor-pointer truncate text-left text-lg font-semibold text-strong hover:text-accent-text-strong"
+              class="cursor-pointer truncate text-left text-figure font-semibold text-strong transition-colors duration-150 hover:text-accent-text-strong"
+              title={nextMilestone.title}
               onclick={() => setTab("milestones")}
             >
               {nextMilestone.title}
             </button>
             <DeadlineLabel date={nextMilestone.due_date} empty="No date" />
-            <p class="mt-auto pt-2 text-xs text-faint">{@render taskCount(progress.done, progress.total)}</p>
+            <p class="mt-auto pt-3 text-xs text-faint">{@render taskCount(progress.done, progress.total)}</p>
           {:else}
-            <p class="text-lg font-semibold text-strong">{milestones.length ? "All reached" : "None yet"}</p>
-            <button type="button" class="link mt-auto self-start pt-2 text-xs" onclick={openNewMilestone}>Add a milestone</button>
+            <p class="text-figure font-semibold text-strong">{milestones.length ? "All reached" : "None yet"}</p>
+            <button type="button" class="link mt-auto self-start pt-3 text-xs" onclick={openNewMilestone}>Add a milestone</button>
           {/if}
         </div>
 
-        <div class="card flex flex-col gap-1.5 p-4.5">
-          <p class="text-ui text-muted">Project deadline</p>
+        <div class="card flex flex-col gap-1 p-4.5">
+          <p class="text-xs text-muted">Project deadline</p>
           {#if project.deadline}
-            <p class="text-lg font-semibold text-strong">{formatLongDate(project.deadline)}</p>
+            <p class="truncate text-figure font-semibold text-strong" title={formatLongDate(project.deadline)}>{formatDate(project.deadline)}</p>
             <DeadlineLabel date={project.deadline} done={project.status === "completed"} />
           {:else}
-            <p class="text-lg font-semibold text-strong">No deadline</p>
+            <p class="text-figure font-semibold text-strong">No deadline</p>
             <button type="button" class="link self-start text-xs" onclick={openProjectEdit}>Set one</button>
           {/if}
-          <p class="mt-auto pt-2 text-ui text-muted">{openTasks} {openTasks === 1 ? "task" : "tasks"} still open</p>
+          <p class="mt-auto pt-3 text-xs text-faint">{openTasks} {openTasks === 1 ? "task" : "tasks"} still open</p>
         </div>
       </div>
 
@@ -580,14 +607,10 @@
               <span class="text-faint" title={u.kind === "task" ? "Task" : "Milestone"}>
                 <Icon name={u.kind === "task" ? "tasks" : "flag"} size={16} />
               </span>
-              <button
-                type="button"
-                class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-fg hover:text-accent-text-strong"
-                onclick={edit}
-              >
+              <button type="button" class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-fg" title={u.item.title} onclick={edit}>
                 {u.item.title}
               </button>
-              <DeadlineLabel date={u.item.due_date} />
+              <span class="min-w-22 shrink-0 text-right"><DeadlineLabel date={u.item.due_date} /></span>
               <div class="row-actions {checkLeft ? 'row-actions-end' : ''}">
                 <button type="button" class="icon-btn size-8" aria-label="Edit {u.kind}" title="Edit" onclick={edit}>
                   <Icon name="edit" size={15} />
@@ -616,26 +639,33 @@
         </div>
       </section>
 
-      <section class="card px-5 py-4">
-        <h2 class="card-title mb-1.5">About</h2>
-        {#if project.description}
-          <p class="text-sm whitespace-pre-line text-fg">{project.description}</p>
-        {:else}
-          <button type="button" class="link text-sm" onclick={openProjectEdit}>Add a description</button>
-        {/if}
-        <p class="mt-3 min-w-0 truncate border-t border-line pt-3 text-xs text-faint">
-          Folder:
-          {#if project.local_path}
-            <span class="font-mono text-muted">{project.local_path}</span>
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">About</h2>
+          <button type="button" class="btn btn-ghost btn-sm" onclick={openProjectEdit} title="Edit project (E)">
+            <Icon name="edit" size={14} />Edit
+          </button>
+        </div>
+        <div class="px-5 py-4">
+          {#if project.description}
+            <p class="text-sm whitespace-pre-line text-fg">{project.description}</p>
           {:else}
-            <button type="button" class="link" onclick={openProjectEdit}>Set a folder</button>
+            <button type="button" class="link text-sm" onclick={openProjectEdit}>Add a description</button>
           {/if}
-        </p>
+          <p class="mt-3 min-w-0 truncate border-t border-line pt-3 text-xs text-faint">
+            Folder:
+            {#if project.local_path}
+              <span class="font-mono text-muted" title={project.local_path}>{project.local_path}</span>
+            {:else}
+              <button type="button" class="link" onclick={openProjectEdit}>Set a folder</button>
+            {/if}
+          </p>
+        </div>
       </section>
     {:else if tab === "milestones"}
       <div class="flex items-center justify-between gap-3">
         <p class="text-ui text-muted">
-          {milestones.filter((m) => m.is_done).length} of {milestones.length} reached. Click a dot to mark one as reached.
+          {milestones.filter((m) => m.is_done).length} of {milestones.length} reached.
         </p>
         <button type="button" class="btn btn-secondary btn-sm" onclick={openNewMilestone} title="New milestone (M)">
           <Icon name="plus" size={14} />Add milestone
@@ -648,67 +678,81 @@
             {@const open = openMilestones.has(m.id)}
             <li class="flex gap-4">
               <div class="flex w-6 shrink-0 flex-col items-center">
+                <!-- The same round toggle as a task's done check, on the timeline. -->
                 <button
                   type="button"
-                  class="mt-5 size-4 shrink-0 cursor-pointer rounded-full border-3 transition-colors duration-150 {m.is_done
-                    ? 'border-accent bg-accent'
+                  class="transition-control mt-4.75 grid size-5.5 shrink-0 cursor-pointer place-items-center rounded-full border-2 active:scale-88 {m.is_done
+                    ? 'border-accent bg-accent text-on-accent'
                     : 'border-faint/60 bg-canvas hover:border-accent'}"
                   aria-pressed={m.is_done}
                   aria-label={m.is_done ? `Mark ${m.title} as not reached` : `Mark ${m.title} as reached`}
-                  title={m.is_done ? "Reached" : "Mark as reached"}
+                  title={m.is_done ? "Reached (click to reopen)" : "Mark as reached"}
                   onclick={() => toggleMilestone(m)}
-                ></button>
+                >
+                  {#if m.is_done}<Icon name="check" size={13} />{/if}
+                </button>
                 {#if i < milestones.length - 1}<span class="w-0.5 flex-1 bg-line"></span>{/if}
               </div>
               <!-- The title button opens it from the keyboard; the rest of the card is a bigger click target. -->
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div
-                class="group/milestone card mb-3 flex min-w-0 flex-1 cursor-pointer flex-col gap-2.5 px-4.5 py-4"
+                class="group/milestone card mb-3 flex min-w-0 flex-1 cursor-pointer flex-col transition-colors duration-150 hover:border-line-strong"
                 onclick={(e) => onMilestoneCardClick(e, m.id)}
               >
-                <div class="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    class="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-semibold {m.is_done
-                      ? 'text-faint line-through'
-                      : 'text-strong'}"
-                    aria-expanded={open}
-                    title={open ? "Hide tasks" : "Show tasks"}
-                    onclick={() => toggleMilestoneOpen(m.id)}
-                  >
-                    <span class="truncate">{m.title}</span>
-                    <span class="shrink-0 text-faint"><Icon name={open ? "up" : "down"} size={16} /></span>
-                  </button>
-                  <div class="flex shrink-0 items-center gap-2">
-                    <div class="flex gap-0.5 opacity-0 group-hover/milestone:opacity-100 focus-within:opacity-100">
-                      <button type="button" class="icon-btn" aria-label="Add task to {m.title}" title="Add task" onclick={() => openNewTask(m.id)}>
-                        <Icon name="plus" size={16} />
-                      </button>
-                      <button type="button" class="icon-btn" aria-label="Edit milestone" title="Edit" onclick={() => openEditMilestone(m)}>
-                        <Icon name="edit" size={16} />
-                      </button>
+                <div class="flex flex-col gap-2.5 px-4.5 py-4">
+                  <div class="space-y-1">
+                    <div class="flex items-center justify-between gap-3">
                       <button
                         type="button"
-                        class="icon-btn icon-btn-danger"
-                        aria-label="Delete milestone"
-                        title="Delete"
-                        onclick={() => (milestoneToDelete = m)}
+                        class="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-semibold {m.is_done
+                          ? 'text-faint line-through'
+                          : 'text-strong'}"
+                        aria-expanded={open}
+                        title={open ? "Hide tasks" : "Show tasks"}
+                        onclick={() => toggleMilestoneOpen(m.id)}
                       >
-                        <Icon name="trash" size={16} />
+                        <span class="truncate">{m.title}</span>
+                        <span class="shrink-0 text-faint transition-transform duration-150 ease-ui {open ? 'rotate-180' : ''}"><Icon name="down" size={16} /></span>
                       </button>
+                      <div class="flex shrink-0 items-center gap-2">
+                        <!-- Like .reveal, but for this card's own (named) group: the task rows inside have theirs. -->
+                        <div
+                          class="transition-control flex gap-0.5 opacity-0 group-hover/milestone:opacity-100 group-focus-within/milestone:opacity-100 focus-within:opacity-100"
+                        >
+                          <button type="button" class="icon-btn" aria-label="Add task to {m.title}" title="Add task" onclick={() => openNewTask(m.id)}>
+                            <Icon name="plus" size={16} />
+                          </button>
+                          <button type="button" class="icon-btn" aria-label="Edit milestone" title="Edit" onclick={() => openEditMilestone(m)}>
+                            <Icon name="edit" size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            class="icon-btn icon-btn-danger"
+                            aria-label="Delete milestone"
+                            title="Delete"
+                            onclick={() => (milestoneToDelete = m)}
+                          >
+                            <Icon name="trash" size={16} />
+                          </button>
+                        </div>
+                        <DeadlineLabel date={m.due_date} done={m.is_done} />
+                      </div>
                     </div>
-                    <DeadlineLabel date={m.due_date} done={m.is_done} />
+                    {#if m.description}<p class="text-xs text-faint">{m.description}</p>{/if}
+                  </div>
+                  <div class="flex items-center gap-2.5">
+                    <ProgressBar done={progress.done} total={progress.total} color={project.color} />
+                    <span class="text-xs text-faint tabular-nums">{progress.done}/{progress.total} tasks</span>
                   </div>
                 </div>
-                {#if m.description}<p class="-mt-1.5 text-xs text-faint">{m.description}</p>{/if}
-                <div class="flex items-center gap-2.5">
-                  <ProgressBar done={progress.done} total={progress.total} color={project.color} />
-                  <span class="text-xs text-faint tabular-nums">{progress.done}/{progress.total} tasks</span>
-                </div>
                 {#if open}
-                  <div class="-mx-4.5 -mb-4 cursor-auto divide-y divide-line border-t border-line" data-milestone-tasks>
+                  <div
+                    class="cursor-auto divide-y divide-line border-t border-line"
+                    data-milestone-tasks
+                    transition:slide={{ duration: ms() }}
+                  >
                     {#each tasks.filter((t) => t.milestone_id === m.id) as task (task.id)}
-                      <div animate:flip={{ duration: ms(200) }}>
+                      <div animate:flip={{ duration: ms() }}>
                         <TaskRow
                           {task}
                           showMilestone={false}
@@ -750,7 +794,7 @@
             {visibleTasks.filter((t) => t.is_done).length} of {visibleTasks.length} done.
           {/if}
         </p>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="toolbar">
           {#if milestones.length > 0}
             <select class="input input-sm w-52" bind:value={milestoneFilter} aria-label="Filter by milestone">
               <option value="all">All milestones</option>
@@ -784,7 +828,7 @@
       {:else}
         <section class="card divide-y divide-line">
           {#each visibleTasks as task (task.id)}
-            <div animate:flip={{ duration: ms(200) }}>
+            <div animate:flip={{ duration: ms() }}>
               <TaskRow
                 {task}
                 ontoggle={toggleTask}
@@ -804,6 +848,7 @@
               />
             {:else}
               <EmptyState
+                icon="flag"
                 message="No tasks in this milestone"
                 action={{ label: "Show all tasks", onclick: () => (milestoneFilter = "all") }}
               />
@@ -816,51 +861,58 @@
         <section class="card">
           <button
             type="button"
-            class="flex w-full cursor-pointer items-center gap-2 px-5 py-3.5 text-left text-sm font-semibold text-muted transition-colors duration-150 hover:text-strong"
+            class="flex min-h-14 w-full cursor-pointer items-center gap-2 px-5 py-3 text-left text-base font-semibold text-muted transition-colors duration-150 hover:text-strong"
             aria-expanded={stashOpen}
             onclick={() => (stashOpen = !stashOpen)}
           >
-            <Icon name={stashOpen ? "up" : "down"} size={16} />Stash <span class="count">{stashed.length}</span>
+            <span class="transition-transform duration-150 ease-ui {stashOpen ? '' : '-rotate-90'}"><Icon name="down" size={16} /></span>
+            Stash <span class="count">{stashed.length}</span>
             <span class="ml-auto hidden truncate text-xs font-normal text-faint lg:inline">
               Parked for later: not in lists, Today or reminders until you bring them back.
             </span>
           </button>
           {#if stashOpen}
-            <div class="divide-y divide-line border-t border-line">
+            <div class="divide-y divide-line border-t border-line" transition:slide={{ duration: ms() }}>
               {#each stashed as task (task.id)}
-                <div class="group list-row" animate:flip={{ duration: ms(200) }}>
+                <!-- Laid out like a task row: title, then milestone · people on one line; the buttons float in on hover. -->
+                <div class="group relative list-row" animate:flip={{ duration: ms() }}>
                   <button
                     type="button"
                     class="min-w-0 flex-1 cursor-pointer text-left"
-                    title="Edit"
+                    title="Edit {task.title}"
                     onclick={() => openEditTask(task)}
                   >
                     <span class="block truncate text-sm {task.is_done ? 'text-faint line-through' : 'text-fg'}">{task.title}</span>
-                    {#if task.milestone_title}
-                      <span class="flex items-center gap-1 truncate text-xs text-faint">
-                        <Icon name="flag" size={12} /><span class="truncate">{task.milestone_title}</span>
-                      </span>
-                    {/if}
-                    {#if task.mentions.length > 0}
-                      <span class="flex items-center gap-1 truncate text-xs text-faint" title="Mentioned: {task.mentions.map((m) => m.name).join(', ')}">
-                        <Icon name="clients" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(', ')}</span>
+                    {#if task.milestone_title || task.mentions.length > 0}
+                      <span class="flex min-w-0 items-center gap-1.5 text-xs text-faint">
+                        {#if task.milestone_title}
+                          <span class="inline-flex min-w-0 items-center gap-1"><Icon name="flag" size={12} /><span class="truncate">{task.milestone_title}</span></span>
+                        {/if}
+                        {#if task.milestone_title && task.mentions.length > 0}<span aria-hidden="true">·</span>{/if}
+                        {#if task.mentions.length > 0}
+                          <span class="inline-flex min-w-0 items-center gap-1" title="People: {task.mentions.map((m) => m.name).join(', ')}">
+                            <Icon name="user" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(", ")}</span>
+                          </span>
+                        {/if}
                       </span>
                     {/if}
                   </button>
                   {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
-                  <div class="w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
-                  <button type="button" class="btn btn-soft btn-sm" title="Back to the task list" onclick={() => restoreFromStash(task)}>
-                    <Icon name="archive-restore" size={14} />Restore
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn icon-btn-danger size-8"
-                    aria-label="Delete {task.title}"
-                    title="Delete"
-                    onclick={() => removeTask(task)}
-                  >
-                    <Icon name="trash" size={15} />
-                  </button>
+                  <div class="min-w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
+                  <div class="row-actions row-actions-end">
+                    <button type="button" class="btn btn-soft btn-sm" title="Back to the task list" onclick={() => restoreFromStash(task)}>
+                      <Icon name="archive-restore" size={14} />Restore
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn icon-btn-danger size-8"
+                      aria-label="Delete {task.title}"
+                      title="Delete"
+                      onclick={() => removeTask(task)}
+                    >
+                      <Icon name="trash" size={15} />
+                    </button>
+                  </div>
                 </div>
               {/each}
             </div>
@@ -890,7 +942,21 @@
     </div>
   </div>
 {:else}
-  <div class="page pt-24 pb-12"><div class="card"><Skeleton /></div></div>
+  <!-- Loading: the header, the tabs and a list, where they will be. -->
+  <div class="page pt-6 pb-12" aria-busy="true" aria-label="Loading">
+    <span class="skeleton block h-3 w-20"></span>
+    <div class="mt-5 flex items-center gap-3.5">
+      <span class="skeleton size-11 shrink-0 rounded-item"></span>
+      <span class="flex-1 space-y-3">
+        <span class="skeleton block h-5 w-1/3"></span>
+        <span class="skeleton block h-2.5 w-1/4"></span>
+      </span>
+    </div>
+    <div class="mt-7 flex gap-7 border-b border-line pb-3.5">
+      {#each [16, 12, 20, 22] as w, i (i)}<span class="skeleton block h-3" style="width: {w * 4}px"></span>{/each}
+    </div>
+    <div class="card mt-6"><Skeleton /></div>
+  </div>
 {/if}
 
 <Modal
@@ -905,7 +971,7 @@
   }}
   deleteLabel="Delete project"
 >
-  <ProjectForm bind:values={projectDraft} bind:clients {categories} />
+  <ProjectForm bind:values={projectDraft} bind:clients bind:categories />
 </Modal>
 
 <Modal
@@ -954,7 +1020,7 @@
   </p>
 </Modal>
 
-<Modal
+<Modal size="lg"
   open={taskFormOpen}
   title={editingTaskId === null ? "New task" : "Edit task"}
   submitLabel={editingTaskId === null ? "Add task" : "Save"}

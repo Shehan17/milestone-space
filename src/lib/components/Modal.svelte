@@ -4,8 +4,9 @@
 -->
 <script lang="ts">
   import { setContext, type Snippet } from "svelte";
-  import { fade, scale } from "svelte/transition";
-  import { ms } from "$lib/motion";
+  import { cubicOut } from "svelte/easing";
+  import { fade } from "svelte/transition";
+  import { ms, msOut } from "$lib/motion";
   import { modalOpened } from "$lib/shortcuts.svelte";
   import { FORM_CONTEXT, type FormState } from "./Field.svelte";
   import Icon from "./Icon.svelte";
@@ -93,7 +94,7 @@
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
-    // A dialog opened from inside this one (e.g. PersonPicker in TaskForm) sits in this form too:
+    // A dialog opened from inside this one (a Modal rendered in its content) sits in this form too:
     // its submit bubbles up here, and must not save this dialog as well.
     if (event.target !== form) return;
     if (!onsubmit) return onclose();
@@ -154,6 +155,15 @@
       trapFocus(event);
     }
   }
+
+  /** The dialog rises 8px and grows from 97% as it fades in (and back, a little quicker, as it closes). */
+  function pop(_node: Element, { duration }: { duration: number }) {
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t: number) => `opacity: ${t}; transform: translateY(${(1 - t) * 8}px) scale(${0.97 + 0.03 * t})`,
+    };
+  }
 </script>
 
 <svelte:window {onkeydown} />
@@ -163,7 +173,8 @@
   <div
     class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-(--scrim) p-4 pt-[10vh]"
     role="presentation"
-    transition:fade={{ duration: ms() }}
+    in:fade={{ duration: ms() }}
+    out:fade={{ duration: msOut() }}
     onmousedown={(e) => (pressedBackdrop = e.target === e.currentTarget)}
     onclick={onBackdropClick}
   >
@@ -174,14 +185,15 @@
       aria-labelledby="{uid}-title"
       aria-describedby={description ? `${uid}-description` : undefined}
       class="flex max-h-[calc(90vh-1rem)] w-full flex-col {size === 'lg' ? 'max-w-xl' : 'max-w-md'} overflow-clip rounded-dialog border border-line-strong bg-raised shadow-overlay"
-      transition:scale={{ start: 0.97, duration: ms() }}
+      in:pop={{ duration: ms() }}
+      out:pop={{ duration: msOut() }}
     >
       <!-- Never taller than the window: the body scrolls, the title and the buttons stay. -->
       <form bind:this={form} class="flex min-h-0 flex-col" novalidate onsubmit={handleSubmit}>
         {#if hideHeader}
           <h2 id="{uid}-title" class="sr-only">{title}</h2>
         {:else}
-          <div class="flex shrink-0 items-start gap-3 border-b border-line py-3.5 pr-3.5 pl-6">
+          <div class="flex shrink-0 items-start gap-3 border-b border-line px-6 py-4">
             <div class="min-w-0 flex-1 py-0.5">
               <h2 id="{uid}-title" class="text-base font-semibold text-strong">{title}</h2>
               {#if description}
@@ -189,19 +201,19 @@
               {/if}
             </div>
             {#if aside}<div class="flex min-w-0 shrink items-center self-center text-xs text-faint">{@render aside()}</div>{/if}
-            <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" onclick={onclose}>
+            <button type="button" class="icon-btn -my-1 -mr-2" aria-label="Close" title="Close (Esc)" onclick={onclose}>
               <Icon name="x" size={18} />
             </button>
           </div>
         {/if}
 
-        <div class="min-h-0 space-y-4 overflow-y-auto {hideHeader ? 'px-4 pt-3.5 pb-1' : 'px-6 py-5'}" data-modal-body>
+        <div class="min-h-0 space-y-4 overflow-y-auto {hideHeader ? 'p-4' : 'px-6 py-5'}" data-modal-body>
           {@render children()}
         </div>
 
         <div class="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-field py-3 {hideHeader ? 'px-4' : 'px-6'}">
           {#if ondelete}
-            <button type="button" class="btn btn-danger-ghost -ml-2 mr-auto" onclick={ondelete}>
+            <button type="button" class="btn btn-danger-ghost mr-auto -ml-3.5" onclick={ondelete}>
               <Icon name="trash" size={14} />{deleteLabel}
             </button>
           {:else if footer}

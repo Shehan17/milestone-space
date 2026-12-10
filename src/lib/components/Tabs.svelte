@@ -36,15 +36,20 @@
   }
 
   const styles = {
+    // 36px tall in all, like the pills and inputs it sits next to. The chosen option is a raised tile.
     segmented: {
-      group: "inline-flex max-w-full overflow-x-auto rounded-control border border-line bg-chrome p-0.75",
-      button: "h-8 rounded-[0.3125rem] px-3.5 text-ui font-medium",
-      on: "bg-selected text-strong",
-      off: "text-muted hover:text-strong",
+      group: "inline-flex h-9 max-w-full overflow-x-auto rounded-control border border-line bg-chrome p-0.75",
+      button: "h-full rounded-inset px-3.5 text-ui font-medium",
+      on: "bg-raised text-strong shadow-card",
+      // Half a tile on hover: --hover is lighter than --raised in the dark themes, so it would outshine the chosen one.
+      off: "text-muted hover:bg-raised/50 hover:text-strong",
     },
     underline: {
-      group: "flex max-w-full gap-1 overflow-x-auto border-b border-line",
-      button: "-mb-px h-10.5 border-b-2 px-3.5 text-sm",
+      // The line is an inset shadow, not a border, so the selected tab's border can cover it without
+      // overflowing (which made overflow-x-auto show a vertical scrollbar).
+      group:
+        "flex max-w-full gap-1 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_var(--color-line)]",
+      button: "h-10.5 border-b-2 px-3.5 text-sm",
       on: "border-accent font-semibold text-strong",
       off: "border-transparent text-muted hover:text-strong",
     },
@@ -59,7 +64,7 @@
     <button
       bind:this={buttons[i]}
       type="button"
-      class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap transition-colors duration-150 {style.button} {selected
+      class="transition-control inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap {style.button} {selected
         ? style.on
         : style.off}"
       aria-pressed={selected}
@@ -70,7 +75,7 @@
       {#if option.icon}<Icon name={option.icon} size={14} />{/if}
       {option.label}
       {#if option.count !== undefined && option.count !== ""}
-        <span class="text-xs font-normal text-faint tabular-nums">{option.count}</span>
+        <span class="text-xs font-normal tabular-nums {selected ? 'text-muted' : 'text-faint'}">{option.count}</span>
       {/if}
     </button>
   {/each}

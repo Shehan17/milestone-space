@@ -6,6 +6,7 @@
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
   import Icon, { type IconName } from "$lib/components/Icon.svelte";
+  import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import ShortcutList from "$lib/components/ShortcutList.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
@@ -15,12 +16,12 @@
   import SettingsCard from "$lib/components/settings/SettingsCard.svelte";
   import TemplateManager from "$lib/components/settings/TemplateManager.svelte";
   import TimeSelect from "$lib/components/settings/TimeSelect.svelte";
-  import { appPaths } from "$lib/backup.svelte";
   import { getCategories } from "$lib/db";
   import { formatDate } from "$lib/dates";
   import { inQuietHours, sendTestNotification } from "$lib/notifications";
   import {
     START_PAGES,
+    resetSettings,
     saveSettings,
     setWidgetOnTop,
     setWidgetShown,
@@ -55,16 +56,27 @@
   // the debug build. The installed app turns it on the first time it runs (src-tauri/src/lib.rs).
   let autostart = $state(false);
   let version = $state("");
-  let databasePath = $state("");
   let categories = $state<Category[]>([]);
 
   onMount(async () => {
     if (!isDev) autostart = await isEnabled();
     version = await getVersion();
-    databasePath = (await appPaths()).database;
     categories = await getCategories();
     settings.default_category_id = validCategoryId(settings.default_category_id, categories);
   });
+
+  // Reset all settings (not the data): asks first, then offers Undo.
+  let resetOpen = $state(false);
+
+  async function confirmReset() {
+    resetOpen = false;
+    const undo = await resetSettings();
+    currentTheme = getTheme();
+    toast.undo("Settings reset to their defaults", async () => {
+      await undo();
+      currentTheme = getTheme();
+    });
+  }
 
   async function toggleAutostart() {
     try {
@@ -156,7 +168,7 @@
   type SectionId = "general" | "appearance" | "datetime" | "notifications" | "shortcuts" | "projects" | "templates" | "data" | "about";
 
   const SECTIONS: { id: SectionId; label: string; icon: IconName; description: string }[] = [
-    { id: "general", label: "General", icon: "settings", description: "Your name, the start page, and how MilestoneSpace starts and closes." },
+    { id: "general", label: "General", icon: "settings", description: "Your name, the start page, how MilestoneSpace starts and closes, and resetting all settings." },
     { id: "appearance", label: "Appearance", icon: "palette", description: "Theme, accent color, text size, spacing, the done toggle and page descriptions." },
     { id: "datetime", label: "Date and time", icon: "calendar", description: "How dates and times are shown, the title bar clock, and when the week starts." },
     {
@@ -229,7 +241,7 @@
   {@const c = theme.preview}
   <span class="flex h-18 flex-col gap-1.5 rounded-control p-2.5" style="background: {c.bg}">
     <span class="h-2.5 w-3/5 rounded-[3px]" style="background: {c.text}"></span>
-    <span class="flex flex-1 items-end rounded-[5px] p-1.25" style="background: {c.card}">
+    <span class="flex flex-1 items-end rounded-inset p-1.25" style="background: {c.card}">
       <span class="h-2 w-8.5 rounded-[3px]" style="background: {c.accent}"></span>
     </span>
   </span>
@@ -366,6 +378,15 @@
             />
           </SettingRow>
         </SettingsCard>
+
+        <SettingsCard title="Reset">
+          <SettingRow
+            label="Reset all settings"
+            description="Every setting and the theme go back to how they were at first start. Your projects, tasks and other data aren't touched."
+          >
+            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (resetOpen = true)}>Reset settings…</button>
+          </SettingRow>
+        </SettingsCard>
       {:else if section === "appearance"}
         <SettingsCard title="Theme" description="Saved on this computer.">
           <div class="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 p-5">
@@ -424,6 +445,12 @@
           </SettingRow>
           <SettingRow label="Page descriptions" description="The line under each page title, including the summary on the Today page." toggle>
             <input type="checkbox" class="switch" bind:checked={settings.page_descriptions} />
+          </SettingRow>
+          <SettingRow label="New button in the sidebar" description="Adds a task, idea or project. N does the same on any page, with or without it." toggle>
+            <input type="checkbox" class="switch" bind:checked={settings.sidebar_new_button} />
+          </SettingRow>
+          <SettingRow label="Quick capture tip in the sidebar" description="The “Capture from anywhere” card with the shortcut. Its × hides it too." toggle>
+            <input type="checkbox" class="switch" bind:checked={settings.sidebar_capture_tip} />
           </SettingRow>
         </SettingsCard>
       {:else if section === "datetime"}
@@ -518,7 +545,7 @@
         </SettingsCard>
       {:else if section === "projects"}
         <SettingsCard>
-          <SettingRow label="Default category" description="For new projects. Manage them on the Categories page.">
+          <SettingRow label="Default category" description="For new projects. Or use Make default on the Categories page.">
             <select class="input" bind:value={settings.default_category_id} aria-label="Default category">
               {#each categoryOptions as option (option.value)}
                 <option value={option.value}>{option.label}</option>
@@ -550,11 +577,6 @@
           <SettingRow label="MilestoneSpace" description="Your own workspace for projects, milestones, tasks and deadlines.">
             <span class="text-xs text-muted tabular-nums">Version {version}{isDev ? " (development build)" : ""}</span>
           </SettingRow>
-          <SettingRow label="Database">
-            {#snippet below()}
-              <p class="input input-sm truncate text-muted select-all" title={databasePath}>{databasePath}</p>
-            {/snippet}
-          </SettingRow>
           <SettingRow label="Source code" description="github.com/Shehan17/milestone-space">
             <button type="button" class="btn btn-secondary" onclick={() => openUrl(GITHUB_URL)}>
               <Icon name="github" size={14} />Open on GitHub
@@ -566,3 +588,14 @@
   </div>
 </div>
 
+<Modal open={resetOpen} title="Reset all settings?" submitLabel="Reset settings" danger onclose={() => (resetOpen = false)} onsubmit={confirmReset}>
+  <p class="text-sm text-fg">
+    Every setting goes back to its default: the theme and appearance, your name and start page, date and time formats,
+    notifications, the quick capture keys, the Today widget, the sidebar, defaults for new projects and tasks, and
+    backups (schedule, folder, how many to keep).
+  </p>
+  <p class="text-xs text-faint">
+    Your projects, tasks, notes, Network and existing backups stay as they are, and so does Start with Windows. You can
+    undo this right after.
+  </p>
+</Modal>

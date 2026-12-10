@@ -10,9 +10,8 @@
   import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
-  import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
+  import SkeletonCards from "$lib/components/SkeletonCards.svelte";
   import StatusBadge from "$lib/components/StatusBadge.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import {
@@ -48,10 +47,24 @@
   let categories = $state<Category[]>([]);
   let templates = $state<ProjectTemplate[]>([]);
   let loaded = $state(false);
-  let typeFilter = $state<number | "all">("all");
   let statusFilter = $state<ProjectStatus | "all">("all");
 
-  // /projects?client=3 (from the Clients page) shows one client's projects.
+  // /projects?category=2 (a category pill, or a category's project count on the Categories page) shows one category.
+  let categoryParam = $derived(Number(page.url.searchParams.get("category")) || null);
+  let typeFilter = $derived<number | "all">(
+    categoryParam !== null && categories.some((c) => c.id === categoryParam) ? categoryParam : "all"
+  );
+
+  /** Changes the category filter in the URL, keeping ?client=. */
+  function setTypeFilter(next: number | "all") {
+    const params = new URLSearchParams(page.url.searchParams);
+    if (next === "all") params.delete("category");
+    else params.set("category", String(next));
+    const query = params.toString();
+    goto(query ? `/projects?${query}` : "/projects", { replaceState: true, keepFocus: true, noScroll: true });
+  }
+
+  // /projects?client=3 (from the Network page) shows one client's projects.
   let clientFilter = $derived(Number(page.url.searchParams.get("client")) || null);
   let filterClient = $derived(clients.find((c) => c.id === clientFilter) ?? null);
 
@@ -62,13 +75,17 @@
   // With "Move to Archive" (Settings), completed projects only show under the Archive tab.
   let listed = $derived(ofClient.filter((p) => !isArchived(p)));
   let ofType = $derived(typeFilter === "all" ? ofClient : ofClient.filter((p) => p.category_id === typeFilter));
+  // Active first, then On hold, then Completed (PROJECT_STATUSES order); within each, the deadline order from
+  // getProjects() (the sort is stable).
   let visible = $derived(
-    statusFilter === "all" ? ofType.filter((p) => !isArchived(p)) : ofType.filter((p) => p.status === statusFilter)
+    (statusFilter === "all" ? ofType.filter((p) => !isArchived(p)) : ofType.filter((p) => p.status === statusFilter)).toSorted(
+      (a, b) => PROJECT_STATUSES.indexOf(a.status) - PROJECT_STATUSES.indexOf(b.status)
+    )
   );
 
   let typeTabs = $derived([
     { value: "all" as const, label: "All", count: listed.length },
-    ...categories.map((c) => ({ value: c.id, label: c.name, count: listed.filter((p) => p.category_id === c.id).length })),
+    ...categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon, count: listed.filter((p) => p.category_id === c.id).length })),
   ]);
 
   // Status counts follow the selected type.
@@ -84,18 +101,16 @@
   let filtered = $derived(typeFilter !== "all" || statusFilter !== "all" || clientFilter !== null);
 
   function clearFilters() {
-    typeFilter = "all";
     statusFilter = "all";
-    if (clientFilter !== null) goto("/projects", { replaceState: true, keepFocus: true, noScroll: true });
+    if (typeFilter !== "all" || clientFilter !== null) goto("/projects", { replaceState: true, keepFocus: true, noScroll: true });
   }
 
   async function load() {
-    const [p, c, cats, t] = await Promise.all([getProjects(), getClients(), getCategories(), getProjectTemplates()]);
+    const [p, c, cats, t] = await Promise.all([getProjects(), getClients("client"), getCategories(), getProjectTemplates()]);
     projects = p;
     clients = c;
     categories = cats;
     templates = t;
-    if (typeFilter !== "all" && !cats.some((cat) => cat.id === typeFilter)) typeFilter = "all";
     loaded = true;
   }
 
@@ -129,7 +144,7 @@
     // Start with the category and client that are being viewed.
     if (typeFilter !== "all") draft.category_id = typeFilter;
     if (filterClient) {
-      draft.category_id = categories.find((c) => c.key === "client")?.id ?? draft.category_id;
+      draft.category_id = (isClientCategory(draft.category_id, categories) ? draft.category_id : categories.find((c) => c.for_clients)?.id) ?? draft.category_id;
       draft.client_id = filterClient.id;
     } else if (isClientCategory(draft.category_id, categories)) {
       draft.client_id = clients[0]?.id ?? null;
@@ -176,7 +191,10 @@
 <div class="page space-y-4.5 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
-      <FilterPills options={typeTabs} bind:value={typeFilter} label="Project category" />
+      <FilterPills options={typeTabs} value={typeFilter} onchange={setTypeFilter} label="Project category" />
+      <a href="/categories" class="icon-btn size-9" aria-label="Edit categories" title="Rename, reorder or add categories (G then K)">
+        <Icon name="edit" size={15} />
+      </a>
       {#if filterClient}
         <span class="pill pill-on pr-1.5">
           <Icon name="clients" size={14} />{filterClient.name}
@@ -195,55 +213,75 @@
   </div>
 
   {#if !loaded}
-    <div class="card"><Skeleton /></div>
+    <SkeletonCards />
   {:else if visible.length > 0}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-3.5">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3.5">
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
-        <!-- The link covers the whole card; the buttons sit above it. -->
-        <article
-          class="group relative flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5 transition-colors duration-150 hover:border-line-strong hover:bg-hover"
-        >
+        <!--
+          At rest a card shows only the name, category · client, progress and the due date, and On hold / Completed
+          in the top corner, faintly tinted with the project's color (.project-card). Its buttons float over the top corner on
+          hover or keyboard focus, so they take no room.
+          The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
+        -->
+        <article class="card-link project-card group" style:--tint={project.color}>
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
-          <div class="flex items-center gap-3">
-            <ProjectAvatar name={project.name} color={project.color} />
+          <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-strong">{project.name}</p>
-              <p class="truncate text-xs text-faint">
-                {project.category_name ?? "Project"}{#if project.client_name}&nbsp;· {project.client_name}{/if}
+              <p class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
+                {#if project.pinned_at}
+                  <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
+                {/if}
+              </p>
+              <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
+              <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
+                <span class="truncate">{project.category_name ?? "Project"}</span>
+                {#if project.client_name}
+                  <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
+                {/if}
               </p>
             </div>
-            <div class="relative flex shrink-0 items-center gap-0.5">
-              {#if project.local_path}
-                {@const path = project.local_path}
-                <span class="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                  <button type="button" class="icon-btn" aria-label="Open folder" title="Open folder" onclick={() => openPath(openFolder, path)}>
-                    <Icon name="folder" size={16} />
-                  </button>
-                  <button type="button" class="icon-btn" aria-label="Open in VS Code" title="Open in VS Code" onclick={() => openPath(openInVsCode, path)}>
-                    <Icon name="code" size={16} />
-                  </button>
-                </span>
-              {/if}
-              <button
-                type="button"
-                class="icon-btn {project.pinned_at ? 'text-accent-text' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}"
-                aria-label={project.pinned_at ? "Unpin" : "Pin to Today"}
-                aria-pressed={!!project.pinned_at}
-                title={project.pinned_at ? "Unpin" : "Pin to Today"}
-                onclick={() => togglePinned(project)}
-              >
-                <Icon name="pin" size={16} />
+            <!-- On hold / Completed in the top corner, where it's seen first (Active is the normal case: nothing). -->
+            {#if project.status !== "active"}
+              <span class="mt-0.5 shrink-0"><StatusBadge status={project.status} /></span>
+            {/if}
+          </div>
+
+          <div
+            class="reveal pointer-events-none absolute top-3 right-3 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
+          >
+            {#if project.local_path}
+              {@const path = project.local_path}
+              <button type="button" class="icon-btn" aria-label="Open folder" title="Open folder" onclick={() => openPath(openFolder, path)}>
+                <Icon name="folder" size={16} />
               </button>
+              <button type="button" class="icon-btn" aria-label="Open in VS Code" title="Open in VS Code" onclick={() => openPath(openInVsCode, path)}>
+                <Icon name="code" size={16} />
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="icon-btn {project.pinned_at ? 'text-accent-text hover:text-accent-text' : ''}"
+              aria-label={project.pinned_at ? "Unpin" : "Pin to Today"}
+              aria-pressed={!!project.pinned_at}
+              title={project.pinned_at ? "Unpin from Today" : "Pin to Today"}
+              onclick={() => togglePinned(project)}
+            >
+              <Icon name="pin" size={16} />
+            </button>
+          </div>
+
+          <div class="mt-auto space-y-2.5">
+            {#if project.task_count > 0}
+              <ProgressBar {done} total={project.task_count} color={project.color} />
+            {/if}
+            <div class="flex items-center justify-between gap-3 text-xs">
+              <span class="truncate text-muted tabular-nums">
+                {project.task_count > 0 ? `${done} of ${project.task_count} done` : "No tasks yet"}
+              </span>
+              <span class="shrink-0"><DeadlineLabel date={project.deadline} done={project.status === "completed"} /></span>
             </div>
-          </div>
-          <div class="flex items-center gap-2.5" title="{done} of {project.task_count} tasks done">
-            <ProgressBar {done} total={project.task_count} color={project.color} />
-            <span class="text-xs text-muted tabular-nums">{project.open_task_count} open</span>
-          </div>
-          <div class="flex items-center justify-between gap-3">
-            <StatusBadge status={project.status} />
-            <DeadlineLabel date={project.deadline} done={project.status === "completed"} empty="No date" />
           </div>
         </article>
       {/each}
@@ -258,9 +296,10 @@
           action={{ label: "New project", icon: "plus", primary: true, onclick: openNew }}
         />
       {:else if filtered}
-        <EmptyState message="No projects match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
+        <EmptyState icon="search" message="No projects match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
       {:else}
         <EmptyState
+          icon="projects"
           message="No open projects"
           hint="Completed projects are under Archive."
           action={{ label: "New project", icon: "plus", onclick: openNew }}
@@ -285,5 +324,5 @@
       </select>
     </Field>
   {/if}
-  <ProjectForm bind:values={draft} bind:clients {categories} />
+  <ProjectForm bind:values={draft} bind:clients bind:categories />
 </Modal>

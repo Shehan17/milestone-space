@@ -168,6 +168,9 @@
   </SettingRow>
 
   <SettingRow label="Data folder" description="Where the database and settings are stored.">
+    {#snippet below()}
+      <p class="input input-sm truncate text-muted select-all" title={paths?.database}>{paths?.database ?? ""}</p>
+    {/snippet}
     <button
       type="button"
       class="btn btn-secondary"

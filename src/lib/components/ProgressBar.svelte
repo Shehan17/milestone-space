@@ -15,7 +15,7 @@
 </script>
 
 <div
-  class="{size === 'md' ? 'h-2' : 'h-1.5'} min-w-8 flex-1 overflow-hidden rounded-full bg-selected"
+  class="{size === 'md' ? 'h-2' : 'h-1.5'} min-w-8 flex-1 overflow-hidden rounded-full bg-track"
   role="progressbar"
   aria-valuemin={0}
   aria-valuemax={100}

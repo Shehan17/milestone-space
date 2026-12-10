@@ -5,7 +5,11 @@ export type TaskStatus = "todo" | "in_progress" | "done";
 export const PROJECT_STATUSES: ProjectStatus[] = ["active", "on_hold", "completed"];
 export const PRIORITIES: Priority[] = ["high", "medium", "low"];
 
-/** The three built-in categories are seeded with these ids by migration v14. */
+/**
+ * The ids migration v14 gave the three starting categories (1 is "Freelance" since v18; it was "Client"). Only for
+ * the default category setting and mapping the old default_project_type setting (settings.svelte.ts): since v17
+ * every category is equal and can be deleted.
+ */
 export const BUILTIN_CATEGORY_IDS = { client: 1, personal: 2, study: 3 } as const;
 
 /** Preset project colors. The project form also allows a custom color. */
@@ -41,10 +45,13 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 };
 
 /**
- * Misc tasks: small everyday jobs with no project (project_id NULL), listed on the Misc page. They have
- * no milestone, due date or board status (db.ts enforces it). This is how they show where a project would.
+ * Misc tasks (called "General tasks" in the UI): small everyday jobs with no project (project_id NULL), listed on
+ * the General tasks page (/misc). They can have
+ * a due date and mentions but no milestone or board status (db.ts enforces it). This is how they show where a project would.
  */
-export const MISC_LABEL = "Misc";
+export const MISC_LABEL = "General";
+/** The page's name (sidebar, page title, sentences); MISC_LABEL is the short one where a project name would be. */
+export const MISC_PAGE = "General tasks";
 /** Their dot is neutral (a theme color, so it follows the 5 themes). */
 export const MISC_COLOR = "var(--faint)";
 
@@ -72,9 +79,33 @@ export function byTodayOrder(a: Task, b: Task): number {
 // Dates are stored as "YYYY-MM-DD" strings (what <input type="date"> produces).
 // created_at is an SQLite datetime string.
 
+/** What a person in your Network is to you (migration v16). Only clients can have client projects. */
+export type PersonRole = "client" | "team" | "other";
+
+export const ROLES: PersonRole[] = ["client", "team", "other"];
+
+export const ROLE_LABELS: Record<PersonRole, string> = {
+  client: "Client",
+  team: "Team",
+  other: "Other",
+};
+
+/** One line under the role picker. */
+export const ROLE_HINTS: Record<PersonRole, string> = {
+  client: "Projects can be for them.",
+  team: "People you work with or hand tasks to.",
+  other: "Anyone else you want to remember on a task.",
+};
+
+/**
+ * A person in your Network (the clients table: the code keeps the old name): a client, a team member or someone
+ * else, chosen by the user. Email and phone are optional.
+ */
 export interface ClientInput {
   name: string;
+  role: PersonRole;
   email: string;
+  phone: string;
 }
 
 export interface Client extends ClientInput {
@@ -83,37 +114,68 @@ export interface Client extends ClientInput {
   notes: string;
   created_at: string;
   project_count: number;
+  /** Tasks with this person (stashed ones too), and the open, unstashed ones among them. */
+  task_count: number;
+  open_task_count: number;
 }
 
-/** A project category, editable on the Categories page. */
+/** A blank person for the New form. */
+export function emptyClient(role: PersonRole = "team"): ClientInput {
+  return { name: "", role, email: "", phone: "" };
+}
+
+/** The icons a category can have (Icon.svelte names), in the picker's order. */
+export const CATEGORY_ICONS = [
+  "briefcase",
+  "user",
+  "graduation-cap",
+  "gamepad",
+  "code",
+  "heart",
+  "house",
+  "book",
+  "rocket",
+  "palette",
+  "globe",
+  "folder",
+] as const;
+
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
+
+/** A project category, editable on the Categories page (migration v17: all equal, ordered, with an icon). */
 export interface CategoryInput {
   name: string;
   description: string;
+  icon: CategoryIcon;
+  /** "Projects here are for a client": the project form asks which client (a Network person with role client). */
+  for_clients: boolean;
 }
 
 export interface Category extends CategoryInput {
   id: number;
-  /** "client", "personal" or "study" for the built-ins; null for user-added categories. */
-  key: string | null;
-  is_builtin: boolean;
+  /** The user's order (Categories page): used for the Projects page pills and every category picker. */
+  sort_order: number;
   project_count: number;
+  template_count: number;
+  /** Projects here that have a client: for_clients can't be turned off while there are any. */
+  client_project_count: number;
   created_at: string;
 }
 
-/** Keeps a saved category id usable after its category was deleted. */
-export function validCategoryId(id: number, categories: Pick<Category, "id" | "key">[]): number {
+/** Keeps a saved category id usable after its category was deleted: else the first category in order. */
+export function validCategoryId(id: number, categories: Pick<Category, "id">[]): number {
   if (categories.some((c) => c.id === id)) return id;
-  return categories.find((c) => c.key === "personal")?.id ?? categories[0]?.id ?? id;
+  return categories[0]?.id ?? id;
 }
 
-/** Client projects are the ones in the category with the built-in "client" key, even if it was renamed. */
-export function isClientCategory(id: number, categories: Pick<Category, "id" | "key">[]): boolean {
-  return categories.find((c) => c.id === id)?.key === "client";
+/** Client projects are the ones in a category with "Projects here are for a client" on. */
+export function isClientCategory(id: number, categories: Pick<Category, "id" | "for_clients">[]): boolean {
+  return categories.find((c) => c.id === id)?.for_clients ?? false;
 }
 
 export interface ProjectInput {
   category_id: number;
-  /** Only used for the built-in Client category; saved as NULL otherwise. */
+  /** Only used in a category that's for clients; saved as NULL otherwise. */
   client_id: number | null;
   name: string;
   description: string;
@@ -133,7 +195,7 @@ export interface Project extends ProjectInput {
   client_name: string | null;
   /** Joined from the categories table by PROJECT_SELECT. */
   category_name: string | null;
-  category_key: string | null;
+  category_icon: CategoryIcon | null;
   task_count: number;
   open_task_count: number;
 }
@@ -153,9 +215,12 @@ export interface Milestone extends MilestoneInput {
   project_color: string;
 }
 
-/** A client or another person mentioned on a task. Contact is an email address or phone number. */
+/**
+ * A person on a task (its "People", tasks.mentions JSON). Name and contact (email, else phone) are a copy of the
+ * person's, kept in step by updateClient.
+ */
 export interface TaskMention {
-  /** Set when the mention is an existing client; null for an ad-hoc person. */
+  /** The person's id. null only for a name not saved yet: addTask / updateTask add it to the Network (Team). */
   client_id: number | null;
   name: string;
   contact: string;
@@ -170,7 +235,7 @@ export interface TaskInput {
   due_date: string | null;
   /** Saving also sets is_done (true exactly when status is "done"). */
   status: TaskStatus;
-  /** Optional for older callers; db.ts stores it as JSON. */
+  /** The task's people. Optional for older callers; db.ts stores it as JSON. */
   mentions?: TaskMention[];
 }
 

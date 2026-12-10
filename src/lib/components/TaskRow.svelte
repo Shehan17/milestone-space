@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import PriorityBadge from "./PriorityBadge.svelte";
   import ProjectDot from "./ProjectDot.svelte";
+  import TaskPeople from "./TaskPeople.svelte";
   import { settings } from "$lib/settings.svelte";
   import { plainKey } from "$lib/shortcuts.svelte";
 
@@ -29,6 +30,7 @@
   let { task, showProject = false, showMilestone = true, ontoggle, onedit, ondelete, onplan, onstash }: Props = $props();
 
   let milestoneTitle = $derived(showMilestone ? task.milestone_title : null);
+  let inProgress = $derived(task.status === "in_progress");
   let plannedToday = $derived(task.planned_for === todayString());
   let checkLeft = $derived(settings.done_toggle_side === "left");
 
@@ -111,17 +113,18 @@
 
   {#if checkLeft}{@render doneToggle()}{/if}
   <div class="min-w-0 flex-1 {task.is_done ? dim : ''}">
-    <p class="truncate text-sm {task.is_done ? 'text-faint line-through' : 'text-fg'}">
+    <p class="truncate text-sm {task.is_done ? 'text-faint line-through' : 'text-fg'}" title={task.title}>
       {task.title}
     </p>
-    {#if showProject || milestoneTitle || task.status === "in_progress" || task.mentions.length > 0}
+    {#if showProject || milestoneTitle || inProgress || task.mentions.length > 0}
       <p class="flex items-center gap-1.5 truncate text-xs text-faint">
-        {#if task.status === "in_progress"}
+        {#if inProgress}
           <span class="inline-flex shrink-0 items-center gap-1 text-accent-text">
             <span class="size-1.5 rounded-full bg-current"></span>In progress
           </span>
         {/if}
         {#if showProject}
+          {#if inProgress}<span aria-hidden="true">·</span>{/if}
           <!-- A Misc task (no project) links to the Misc page instead. -->
           <a
             href={task.project_id === null ? "/misc" : `/projects/${task.project_id}?tab=tasks`}
@@ -131,26 +134,21 @@
           </a>
         {/if}
         {#if milestoneTitle}
-          {#if showProject}<span aria-hidden="true">·</span>{/if}
+          {#if inProgress || showProject}<span aria-hidden="true">·</span>{/if}
           <span class="inline-flex min-w-0 items-center gap-1">
             {#if !showProject}<Icon name="flag" size={12} />{/if}<span class="truncate">{milestoneTitle}</span>
           </span>
         {/if}
         {#if task.mentions.length > 0}
-          {#if showProject || milestoneTitle}<span aria-hidden="true">·</span>{/if}
-          <span
-            class="inline-flex min-w-0 items-center gap-1"
-            title="Mentioned: {task.mentions.map((m) => m.name).join(', ')}"
-          >
-            <Icon name="clients" size={12} /><span class="truncate">{task.mentions.length}</span>
-          </span>
+          {#if inProgress || showProject || milestoneTitle}<span aria-hidden="true">·</span>{/if}
+          <TaskPeople mentions={task.mentions} />
         {/if}
       </p>
     {/if}
   </div>
 
   {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
-  <div class="w-22 shrink-0 text-right {task.is_done ? dim : ''}"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
+  <div class="min-w-22 shrink-0 text-right {task.is_done ? dim : ''}"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
 
   <!-- Float over the priority and due date on hover or keyboard focus (T, S, E and Delete also work on
        a focused row). The sun is in the accent color while the task is on today's list. -->

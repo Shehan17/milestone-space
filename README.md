@@ -41,7 +41,7 @@ The start page. Tasks you picked for today from all your projects, what needs at
 soon), quick stats, pinned projects and what's coming up this week. Press **P** to pick today's tasks.
 
 ### Projects
-Client, personal and study projects, each with a color, status, progress and deadline. Pin the ones you're
+Personal, study and freelance projects, each with a color, status, progress and deadline. Pin the ones you're
 focused on; completed projects can move to an archive.
 
 ![Projects page](docs/screenshots/projects.png)
@@ -72,23 +72,23 @@ Every task across all projects, grouped by project and filterable by status, pri
 
 ### Inbox and quick capture
 Ideas land in the Inbox and become tasks later. **Ctrl+Shift+Space** opens quick capture from any app, even
-with MilestoneSpace hidden; ←/→ send it to Today, a project or Misc instead, ↑/↓ pick the project.
+with MilestoneSpace hidden; ←/→ send it to Today, a project or General tasks instead, ↑/↓ pick the project.
 
 ![Inbox](docs/screenshots/inbox.png)
 
 ![Quick capture](docs/screenshots/quick-capture.png)
 
 ### New
-The sidebar's **New** button (or **N**) adds a task for today, a project task, an Inbox idea, a Misc task or
+The sidebar's **New** button (or **N**) adds a task for today, a project task, an Inbox idea, a general task or
 a whole project in one line.
 
 ![New dialog](docs/screenshots/new-dialog.png)
 
-### Misc
+### General tasks
 Small everyday jobs that don't belong to a project ("pay the internet bill"): just a title, a priority and
 done. They can be planned for today too.
 
-![Misc tasks](docs/screenshots/misc.png)
+![General tasks](docs/screenshots/misc.png)
 
 ### Clients
 A client's page shows their projects and notes.
@@ -122,7 +122,7 @@ backups and more.
 - **Note cards** for projects and clients: markdown, clickable checklists, colors, pinning, reorder by drag.
 - **Links and details** per project; open a project's local folder in Explorer or VS Code.
 - **Inbox** and **quick capture** from anywhere with a global shortcut.
-- **Misc tasks** for small everyday jobs.
+- **General tasks** for small everyday jobs.
 - **All tasks** with filters, **Clients** with their own pages, and **Categories** (`G then K`).
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.

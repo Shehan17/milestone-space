@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { settings } from "$lib/settings.svelte";
-  import type { Client, TaskInput as NewTask } from "$lib/types";
+  import type { TaskInput as NewTask } from "$lib/types";
 
   /** A blank task (in a project, or a Misc task with null), with the default priority from Settings. */
   export function emptyTask(project_id: number | null, values: Partial<NewTask> = {}): NewTask {
@@ -38,13 +38,11 @@
 </script>
 
 <script lang="ts">
-  import { getClients } from "$lib/db";
   import { MISC_LABEL, PRIORITIES, PRIORITY_LABELS, TASK_STATUSES, TASK_STATUS_LABELS, type Milestone, type TaskInput } from "$lib/types";
   import DateInput from "./DateInput.svelte";
   import Field from "./Field.svelte";
   import FilterPills from "./FilterPills.svelte";
-  import Icon from "./Icon.svelte";
-  import PersonPicker from "./PersonPicker.svelte";
+  import PeoplePicker from "./PeoplePicker.svelte";
 
   interface Props {
     values: TaskInput;
@@ -58,21 +56,8 @@
   const uid = $props.id();
 
   let projectMilestones = $derived(milestones.filter((m) => m.project_id === values.project_id));
-  let mentions = $derived(values.mentions ?? []);
 
   const priorityOptions = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }));
-
-  let pickerOpen = $state(false);
-  let clients = $state<Client[]>([]);
-
-  async function openPicker() {
-    pickerOpen = true;
-    clients = await getClients();
-  }
-
-  function removeMention(index: number) {
-    values.mentions = mentions.filter((_, i) => i !== index);
-  }
 </script>
 
 <Field label="Title" error={values.title.trim() ? null : "Give the task a title"}>
@@ -91,48 +76,25 @@
   </Field>
 {/if}
 
-<!-- A Misc task is just a title and a priority: no milestone, mentions, board status or due date (db.ts drops them). -->
+<!-- A Misc task is just a title, people, a priority and a due date: no milestone or board status (db.ts drops them). -->
 {#if values.project_id !== null}
-  <Field label="Milestone">
-    <select class="input" bind:value={values.milestone_id} disabled={projectMilestones.length === 0}>
-      <option value={null}>{projectMilestones.length === 0 ? "This project has no milestones" : "No milestone"}</option>
-      {#each projectMilestones as milestone (milestone.id)}
-        <option value={milestone.id}>{milestone.title}</option>
-      {/each}
-    </select>
-  </Field>
-
-  <div>
-    <span class="mb-1 block text-xs font-medium text-muted" aria-hidden="true">Mention person</span>
-    <div class="flex flex-wrap items-center gap-1.5">
-      {#each mentions as person, i (i)}
-        <button
-          type="button"
-          class="chip chip-on flex max-w-56 items-center gap-1.5"
-          title="Remove {person.name}"
-          onclick={() => removeMention(i)}
-        >
-          <Icon name={person.client_id === null ? "user" : "clients"} size={12} />
-          <span class="truncate">{person.name}</span>
-          <span class="truncate text-2xs opacity-70">{person.contact}</span>
-          <Icon name="x" size={12} />
-        </button>
-      {:else}
-        <span class="text-xs text-faint">No one mentioned</span>
-      {/each}
-      <button type="button" class="btn btn-secondary btn-sm" onclick={openPicker}>
-        <Icon name="plus" size={12} />Add person
-      </button>
-    </div>
+  <div class="grid gap-4 sm:grid-cols-[3fr_2fr]">
+    <Field label="Milestone">
+      <select class="input" bind:value={values.milestone_id} disabled={projectMilestones.length === 0}>
+        <option value={null}>{projectMilestones.length === 0 ? "No milestones yet" : "No milestone"}</option>
+        {#each projectMilestones as milestone (milestone.id)}
+          <option value={milestone.id}>{milestone.title}</option>
+        {/each}
+      </select>
+    </Field>
+    <Field label="Status">
+      <select class="input" bind:value={values.status}>
+        {#each TASK_STATUSES as status (status)}
+          <option value={status}>{TASK_STATUS_LABELS[status]}</option>
+        {/each}
+      </select>
+    </Field>
   </div>
-
-  <PersonPicker
-    open={pickerOpen}
-    {clients}
-    selected={mentions}
-    onchange={(next) => (values.mentions = next)}
-    onclose={() => (pickerOpen = false)}
-  />
 {/if}
 
 <div>
@@ -140,16 +102,11 @@
   <FilterPills options={priorityOptions} bind:value={values.priority} label="Priority" />
 </div>
 
-{#if values.project_id !== null}
-  <Field label="Status">
-    <select class="input" bind:value={values.status}>
-      {#each TASK_STATUSES as status (status)}
-        <option value={status}>{TASK_STATUS_LABELS[status]}</option>
-      {/each}
-    </select>
-  </Field>
+<Field label="Due date" for="{uid}-due">
+  <DateInput id="{uid}-due" bind:value={values.due_date} />
+</Field>
 
-  <Field label="Due date" for="{uid}-due">
-    <DateInput id="{uid}-due" bind:value={values.due_date} />
-  </Field>
-{/if}
+<!-- Last: the people on the task, so their page in the Network lists it. -->
+<Field label="People" for="{uid}-people">
+  <PeoplePicker id="{uid}-people" selected={values.mentions ?? []} onchange={(next) => (values.mentions = next)} />
+</Field>

@@ -2,9 +2,11 @@
   import { page } from "$app/state";
   import { inbox } from "$lib/inbox.svelte";
   import { openQuickAdd } from "$lib/quickadd.svelte";
-  import { quickCaptureKeys } from "$lib/settings.svelte";
+  import { quickCaptureKeys, settings, updateSettings } from "$lib/settings.svelte";
   import { helpState } from "$lib/shortcuts.svelte";
+  import { toast } from "$lib/toast.svelte";
   import { isSidebarCollapsed, sidebar, toggleSidebar } from "$lib/sidebar.svelte";
+  import { MISC_PAGE } from "$lib/types";
   import Icon, { type IconName } from "./Icon.svelte";
 
   /** key: the letter after G that opens the page (see shortcuts.svelte.ts). */
@@ -14,13 +16,13 @@
     { href: "/", label: "Today", icon: "sun", key: "T" },
     { href: "/inbox", label: "Inbox", icon: "inbox", key: "I", badge: inbox.count },
     { href: "/projects", label: "Projects", icon: "projects", key: "P" },
+    { href: "/misc", label: MISC_PAGE, icon: "shapes", key: "G" },
     { href: "/tasks", label: "All tasks", icon: "tasks", key: "A" },
-    { href: "/misc", label: "Misc", icon: "shapes", key: "M" },
   ]);
 
   const moreLinks: Link[] = [
-    { href: "/categories", label: "Categories", icon: "tags", key: "K" },
-    { href: "/clients", label: "Clients", icon: "clients", key: "C" },
+    { href: "/categories", label: "Categories", icon: "layout-grid", key: "K" },
+    { href: "/network", label: "Network", icon: "clients", key: "N" },
     { href: "/settings", label: "Settings", icon: "settings", key: "S" },
   ];
 
@@ -31,7 +33,12 @@
     return href === "/" ? path === "/" : path.startsWith(href);
   }
 
-  const itemClass = "flex w-full cursor-pointer items-center rounded-control transition-colors duration-150";
+  const itemClass = "transition-control flex w-full cursor-pointer items-center rounded-control active:translate-y-px";
+
+  async function hideCaptureTip() {
+    await updateSettings({ sidebar_capture_tip: false });
+    toast.undo("Tip hidden. Settings › Appearance brings it back.", () => updateSettings({ sidebar_capture_tip: true }));
+  }
 </script>
 
 {#snippet navLink(link: Link)}
@@ -40,9 +47,9 @@
     href={link.href}
     title={collapsed ? `${link.label} (G then ${link.key})` : `G then ${link.key}`}
     aria-current={active ? "page" : undefined}
-    class="{itemClass} h-10 gap-3 text-sm {collapsed ? 'justify-center' : 'px-3'} {active
-      ? 'bg-selected font-semibold text-strong'
-      : 'text-muted hover:bg-selected hover:text-strong'}"
+    class="{itemClass} relative h-10 gap-3 text-sm {collapsed ? 'justify-center' : 'px-3'} {active
+      ? 'bg-selected font-semibold text-strong before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent'
+      : 'text-muted hover:bg-hover hover:text-strong'}"
   >
     <span class="relative {active ? 'text-accent-text' : ''}">
       <Icon name={link.icon} size={18} />
@@ -67,21 +74,24 @@
     : 'w-58 px-3'}"
   aria-label="Main navigation"
 >
-  <button
-    type="button"
-    class="{itemClass} mb-4 h-10 gap-2.5 bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover {collapsed
-      ? 'justify-center'
-      : 'px-3'}"
-    title="New task, idea or project"
-    onclick={() => openQuickAdd()}
-  >
-    <Icon name="plus" size={18} />
-    {#if collapsed}
-      <span class="sr-only">New</span>
-    {:else}
-      <span class="flex-1 text-left">New</span>
-    {/if}
-  </button>
+  <!-- Settings › Appearance can hide it; N still opens the New dialog. -->
+  {#if settings.sidebar_new_button}
+    <button
+      type="button"
+      class="{itemClass} mb-4 h-10 gap-2.5 bg-accent text-sm font-semibold text-on-accent hover:bg-accent-hover {collapsed
+        ? 'justify-center'
+        : 'px-3'}"
+      title="New task, idea or project"
+      onclick={() => openQuickAdd()}
+    >
+      <Icon name="plus" size={18} />
+      {#if collapsed}
+        <span class="sr-only">New</span>
+      {:else}
+        <span class="flex-1 text-left">New</span>
+      {/if}
+    </button>
+  {/if}
 
   <nav class="space-y-1">
     {#each mainLinks as link (link.href)}
@@ -101,18 +111,28 @@
   </nav>
 
   <div class="mt-auto space-y-2">
-    {#if !collapsed}
-      <div class="space-y-1.5 rounded-item border border-line bg-surface p-3.5">
-        <p class="text-xs font-semibold text-strong">Capture from anywhere</p>
+    {#if !collapsed && settings.sidebar_capture_tip}
+      <div class="relative space-y-1.5 rounded-item border border-line bg-surface p-3.5">
+        <p class="pr-6 text-xs font-semibold text-strong">Capture from anywhere</p>
         <p class="text-xs text-muted">
           Press <kbd class="kbd">{quickCaptureKeys()}</kbd> to drop an idea into your Inbox.
         </p>
+        <!-- Once it's known, it can go: Settings › Appearance brings it back. -->
+        <button
+          type="button"
+          class="icon-btn absolute top-2 right-2 p-1"
+          aria-label="Hide this tip"
+          title="Hide this tip"
+          onclick={hideCaptureTip}
+        >
+          <Icon name="x" size={14} />
+        </button>
       </div>
     {/if}
     <div class="flex gap-1 {collapsed ? 'flex-col items-center' : ''}">
       <button
         type="button"
-        class="{itemClass} h-8 gap-2 text-xs text-faint hover:bg-selected hover:text-strong {collapsed ? 'justify-center' : 'flex-1 px-3'}"
+        class="{itemClass} h-8 gap-2 text-xs text-faint hover:bg-hover hover:text-strong {collapsed ? 'justify-center' : 'flex-1 px-3'}"
         title="Keyboard shortcuts (?)"
         onclick={() => (helpState.open = true)}
       >
@@ -123,7 +143,7 @@
       {#if !sidebar.narrow}
         <button
           type="button"
-          class="{itemClass} size-8 shrink-0 justify-center text-faint hover:bg-selected hover:text-strong"
+          class="{itemClass} size-8 shrink-0 justify-center text-faint hover:bg-hover hover:text-strong"
           title={collapsed ? "Expand sidebar ([)" : "Collapse sidebar ([)"}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed}

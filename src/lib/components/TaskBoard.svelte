@@ -5,7 +5,9 @@
 -->
 <script lang="ts">
   import { tick } from "svelte";
+  import { flip } from "svelte/animate";
   import { todayString } from "$lib/dates";
+  import { ms } from "$lib/motion";
   import { plainKey } from "$lib/shortcuts.svelte";
   import { TASK_STATUSES, TASK_STATUS_LABELS, type Task, type TaskStatus } from "$lib/types";
   import DeadlineLabel from "./DeadlineLabel.svelte";
@@ -156,50 +158,70 @@
         </button>
       </header>
 
+      <!-- The drop line sits in the gap above (or below) a card, so nothing moves while dragging. -->
       <div class="flex flex-1 flex-col gap-2.5">
         {#each column.tasks as task (task.id)}
-          {#if isTarget && others[dropTarget!.index]?.id === task.id}
-            <div class="h-0.5 rounded-full bg-accent"></div>
-          {/if}
+          {@const lineBefore = isTarget && others[dropTarget!.index]?.id === task.id}
+          {@const lineAfter = isTarget && dropTarget!.index >= others.length && others.length > 0 && others.at(-1)?.id === task.id}
           <button
             type="button"
             draggable="true"
             data-card-id={task.id}
-            class="cursor-grab rounded-item border border-line bg-raised px-3.5 py-3 text-left transition-colors duration-150 hover:border-line-strong active:cursor-grabbing {dragging?.id ===
+            class="transition-control relative cursor-grab rounded-item border border-line bg-raised px-3.5 py-3 text-left shadow-card hover:-translate-y-0.5 hover:border-line-strong active:cursor-grabbing {dragging?.id ===
             task.id
-              ? 'opacity-40'
+              ? 'scale-98 opacity-40'
               : ''}"
             title="Drag to move · ←/→ change column · Enter edit{onstash ? ' · S stash' : ''} · Delete delete"
+            animate:flip={{ duration: ms() }}
             ondragstart={(e) => ondragstart(e, task)}
             {ondragend}
             onclick={() => onedit(task)}
             onkeydown={(e) => oncardkeydown(e, task)}
           >
-            <p class="text-ui break-words {task.status === 'done' ? 'text-faint line-through' : 'text-fg'}">
+            {#if lineBefore || lineAfter}
+              <span
+                class="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent {lineBefore ? '-top-1.75' : '-bottom-1.75'}"
+                aria-hidden="true"
+              ></span>
+            {/if}
+            <span class="block text-ui break-words {task.status === 'done' ? 'text-faint line-through' : 'text-fg'}">
               {task.title}
-            </p>
-            {#if task.priority !== "medium" || task.due_date || task.milestone_title || task.planned_for === today}
-              <div class="mt-2 flex items-center gap-2">
+            </span>
+            {#if task.milestone_title || task.mentions.length > 0}
+              <span class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-faint">
+                {#if task.milestone_title}
+                  <span class="inline-flex min-w-0 items-center gap-1"><Icon name="flag" size={12} /><span class="truncate">{task.milestone_title}</span></span>
+                {/if}
+                {#if task.milestone_title && task.mentions.length > 0}<span aria-hidden="true">·</span>{/if}
+                {#if task.mentions.length > 0}
+                  <!-- Plain names: the card is a button, so no links inside it. -->
+                  <span class="inline-flex min-w-0 items-center gap-1" title="People: {task.mentions.map((m) => m.name).join(', ')}">
+                    <Icon name="user" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(", ")}</span>
+                  </span>
+                {/if}
+              </span>
+            {/if}
+            {#if (task.priority !== "medium" && task.status !== "done") || task.due_date || task.planned_for === today}
+              <span class="mt-2 flex items-center gap-2">
                 {#if task.status !== "done"}<PriorityBadge priority={task.priority} />{/if}
-                <span class="min-w-0 flex-1 truncate text-xs text-faint">{task.milestone_title ?? ""}</span>
                 {#if task.planned_for === today}
                   <span class="text-accent-text" title="On today's list"><Icon name="sun" size={13} /></span>
                 {/if}
-                {#if task.due_date}<DeadlineLabel date={task.due_date} done={task.status === "done"} />{/if}
-              </div>
+                {#if task.due_date}<span class="ml-auto"><DeadlineLabel date={task.due_date} done={task.status === "done"} /></span>{/if}
+              </span>
             {/if}
           </button>
         {/each}
-        {#if isTarget && dropTarget!.index >= others.length}
-          <div class="h-0.5 rounded-full bg-accent"></div>
-        {/if}
-        {#if column.tasks.length === 0 && !isTarget}
+        {#if column.tasks.length === 0 || (isTarget && others.length === 0)}
+          <!-- Stays while a card is dragged over it, and lights up as the place it will land. -->
           <button
             type="button"
-            class="flex flex-1 cursor-pointer items-center justify-center rounded-item border border-dashed border-line px-2 py-6 text-xs text-faint transition-colors duration-150 hover:border-line-strong hover:text-fg"
+            class="transition-control flex flex-1 cursor-pointer items-center justify-center rounded-item border border-dashed px-2 py-6 text-xs {isTarget
+              ? 'border-accent/60 text-accent-text-strong'
+              : 'border-line text-faint hover:border-line-strong hover:text-fg'}"
             onclick={() => onadd(column.status)}
           >
-            Drop a task here or add one
+            {isTarget ? "Drop it here" : "Drop a task here or add one"}
           </button>
         {/if}
       </div>

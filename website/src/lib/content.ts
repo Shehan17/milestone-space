@@ -39,7 +39,7 @@ export const features: Feature[] = [
   {
     icon: "folder",
     title: "Projects",
-    text: "Client, personal and study projects, each with a color, status, progress and deadline. Pin your focus.",
+    text: "Personal, study and freelance projects, each with a color, status, progress and deadline. Pin your focus.",
   },
   {
     icon: "board",
@@ -88,8 +88,8 @@ export const features: Feature[] = [
   },
   {
     icon: "users",
-    title: "Clients",
-    text: "Each client has a page with their projects and notes.",
+    title: "Network",
+    text: "Your clients, your team and anyone else. Put them on tasks (or type @name) and see what's with whom.",
   },
 ];
 
@@ -138,7 +138,7 @@ export const tour: TourStop[] = [
     title: "Capture without switching",
     text:
       "A client calls mid-task? Press Ctrl+Shift+Space, type it, press Enter. Use the arrow keys to send it " +
-      "to Today, a project or Misc instead of the Inbox.",
+      "to Today, a project or General tasks instead of the Inbox.",
     screenshot: "quick-capture",
     alt: "The quick capture window",
     width: 852,

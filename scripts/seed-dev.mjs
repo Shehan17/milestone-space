@@ -1,4 +1,4 @@
-// Fills the DEVELOPMENT database (tracker-dev.db) with sample clients, projects, milestones,
+// Fills the DEVELOPMENT database (tracker-dev.db) with sample people (Network), projects, milestones,
 // tasks and project info, so every screen has something to show. Never touches tracker.db.
 //
 //   npm run seed:dev            add the samples that aren't there yet (matched by name)
@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { MIGRATIONS, migrationSql } from "../src/lib/migrations.ts";
 
 const DB_FILE = "tracker-dev.db"; // the dev database only, see DB_URL in src/lib/db.ts
-const CATEGORY_IDS = { client: 1, personal: 2, study: 3 }; // seeded by migration v14
+const CATEGORY_IDS = { client: 1, personal: 2, study: 3 }; // seeded by migration v14; 1 is "Freelance" since v18
 const dbPath = join(process.env.APPDATA ?? "", "com.shehan.milestonespace", DB_FILE);
 if (!process.env.APPDATA || !dbPath.endsWith(DB_FILE)) throw new Error(`Refusing to open ${dbPath}`);
 
@@ -38,10 +38,14 @@ const due = (offset) => (offset === null ? null : day(offset));
 // ---------- Sample data ----------
 // A freelance developer's week: two client jobs, a finished one, the app itself, a side game, uni work.
 
+// The Network: three clients, two team members (designers) and a friend, put on tasks with `with` below.
 const clients = [
-  { key: "goldleaf", name: "Goldleaf Games", email: "studio@goldleaf.example" },
-  { key: "spice", name: "Ceylon Spice Co.", email: "orders@ceylonspice.example" },
-  { key: "dental", name: "Smile Dental Clinic", email: "frontdesk@smiledental.example" },
+  { key: "goldleaf", name: "Goldleaf Games", role: "client", email: "studio@goldleaf.example", phone: "" },
+  { key: "spice", name: "Ceylon Spice Co.", role: "client", email: "orders@ceylonspice.example", phone: "" },
+  { key: "dental", name: "Smile Dental Clinic", role: "client", email: "frontdesk@smiledental.example", phone: "" },
+  { key: "kasun", name: "Kasun Perera", role: "team", email: "", phone: "077 123 4567" },
+  { key: "nimali", name: "Nimali Silva", role: "team", email: "nimali@studio.example", phone: "" },
+  { key: "ruwan", name: "Ruwan", role: "other", email: "", phone: "071 555 0199" },
 ];
 
 // pinned: minutes ago it was pinned (older pins are listed first), or null.
@@ -100,15 +104,15 @@ const tasks = [
   { project: "kingdom", milestone: "ts-release", title: "Squad banner effects", priority: "low", due: 11 },
   { project: "kingdom", milestone: "ts-release", title: "Fix: troops get stuck on walls", priority: "high", due: 4 },
   { project: "kingdom", milestone: "ts-release", title: "Fix: no sound after loading a save", priority: "medium", due: 5 },
-  { project: "kingdom", milestone: "ts-release", title: "Tweak the main menu and market visuals", priority: "medium", due: 12 },
+  { project: "kingdom", milestone: "ts-release", title: "Tweak the main menu and market visuals", priority: "medium", due: 12, with: ["kasun"] },
   { project: "kingdom", milestone: "ts-release", title: "Update the store listing screenshots", priority: "medium", due: 13 },
   // Ceylon Spice Co.
-  { project: "spice", milestone: "sp-design", title: "Home and product page designs", priority: "high", due: -9, done: true },
+  { project: "spice", milestone: "sp-design", title: "Home and product page designs", priority: "high", due: -9, done: true, with: ["kasun", "nimali"] },
   { project: "spice", milestone: "sp-shop", title: "Product catalogue with categories and search", priority: "high", due: 1, plan: 0, status: "in_progress" },
   { project: "spice", milestone: "sp-shop", title: "Cart with pack sizes (100 g / 250 g / 1 kg)", priority: "high", due: 4 },
   { project: "spice", milestone: "sp-shop", title: "PayHere checkout in sandbox mode", priority: "high", due: 7 },
   { project: "spice", milestone: "sp-shop", title: "Order confirmation email", priority: "medium", due: 8 },
-  { project: "spice", milestone: "sp-launch", title: "Product photos: crop and compress", priority: "medium", due: 15 },
+  { project: "spice", milestone: "sp-launch", title: "Product photos: crop and compress", priority: "medium", due: 15, with: ["nimali"] },
   { project: "spice", milestone: "sp-launch", title: "Point the domain and set up SSL", priority: "medium", due: 20 },
   { project: "spice", milestone: null, title: "Send invoice for the design phase", priority: "high", due: -2 },
   // Smile Dental (completed)
@@ -199,9 +203,10 @@ const details = [
   { project: "aws", label: "Exam code", value: "CLF-C02" },
 ];
 
-// Misc tasks: small everyday jobs with no project (just a title and a priority; no due date).
+// Misc tasks: small everyday jobs with no project (a title, a priority, maybe a due date and people).
 const miscTasks = [
-  { title: "Renew the domain for the portfolio", priority: "high" },
+  { title: "Return the borrowed camera", priority: "medium", due: 3, with: ["ruwan"] },
+  { title: "Renew the domain for the portfolio", priority: "high", due: 2 },
   { title: "Pay the internet bill", priority: "medium", plan: 0 },
   { title: "Update Windows and restart", priority: "low" },
   { title: "Back up the phone photos", priority: "low", done: true },
@@ -221,6 +226,31 @@ const sampleFolder = process.cwd();
 const has = (sql, ...args) => db.prepare(sql).get(...args) !== undefined;
 const insert = (sql, ...args) => Number(db.prepare(sql).run(...args).lastInsertRowid);
 
+/** Network ids by key, filled by seedContacts. */
+const contactIds = {};
+
+/** tasks.mentions JSON for a task's `with` keys. */
+function mentionsOf(keys = []) {
+  return JSON.stringify(
+    keys.map((key) => {
+      const c = clients.find((x) => x.key === key);
+      return { client_id: contactIds[key], name: c.name, contact: c.email || c.phone };
+    })
+  );
+}
+
+/** Adds the Network people that aren't there yet (matched by name). Returns the keys added. */
+function seedContacts() {
+  const added = new Set();
+  for (const c of clients) {
+    contactIds[c.key] = db.prepare("SELECT id FROM clients WHERE name = ?").get(c.name)?.id;
+    if (contactIds[c.key] !== undefined) continue;
+    contactIds[c.key] = insert("INSERT INTO clients (name, role, email, phone) VALUES (?, ?, ?, ?)", c.name, c.role, c.email, c.phone);
+    added.add(c.key);
+  }
+  return added;
+}
+
 db.exec("BEGIN");
 try {
   if (reset) {
@@ -236,7 +266,7 @@ try {
       db.prepare("UPDATE tasks SET status = 'in_progress', is_done = 0 WHERE title = ?").run(t.title);
     }
   }
-  const added = seedProjects();
+  const added = seedProjects(seedContacts());
   if (added.length > 0) console.log(`Added projects: ${added.join(", ")}`);
   else console.log(`All sample projects are already in ${DB_FILE} (use "npm run seed:dev -- --reset" to start over).`);
 
@@ -244,8 +274,8 @@ try {
     if (has("SELECT 1 FROM tasks WHERE project_id IS NULL AND title = ?", t.title)) continue;
     const status = t.done ? "done" : "todo";
     insert(
-      `INSERT INTO tasks (project_id, title, priority, status, is_done, planned_for) VALUES (NULL, ?, ?, ?, ?, ?)`,
-      t.title, t.priority, status, status === "done" ? 1 : 0, due(t.plan ?? null)
+      `INSERT INTO tasks (project_id, title, priority, due_date, status, is_done, planned_for, mentions) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`,
+      t.title, t.priority, due(t.due ?? null), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with)
     );
   }
   for (const item of inboxItems) {
@@ -263,19 +293,12 @@ try {
 
 /**
  * Adds every sample project whose name isn't in the database yet, with its milestones, tasks,
- * notes, links and details, and the notes of clients added now. Clients are matched by name too. Returns the names added.
+ * notes, links and details, and the notes of the contacts added now (`newClients`). Returns the names added.
  */
-function seedProjects() {
-  const ids = { client: {}, project: {}, milestone: {} };
+function seedProjects(newClients) {
+  const ids = { client: contactIds, project: {}, milestone: {} };
   const idByName = (table, name) => db.prepare(`SELECT id FROM ${table} WHERE name = ?`).get(name)?.id;
 
-  const newClients = new Set();
-  for (const c of clients) {
-    ids.client[c.key] = idByName("clients", c.name);
-    if (ids.client[c.key] !== undefined) continue;
-    ids.client[c.key] = insert("INSERT INTO clients (name, email) VALUES (?, ?)", c.name, c.email);
-    newClients.add(c.key);
-  }
   const added = [];
   for (const p of projects) {
     if (idByName("projects", p.name) !== undefined) continue;
@@ -299,10 +322,10 @@ function seedProjects() {
   for (const t of tasks.filter(isNewProject)) {
     const status = t.done ? "done" : (t.status ?? "todo");
     insert(
-      `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, planned_for)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, planned_for, mentions)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ids.project[t.project], t.milestone ? ids.milestone[t.milestone] : null, t.title, t.priority,
-      due(t.due), status, status === "done" ? 1 : 0, due(t.plan ?? null)
+      due(t.due), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with)
     );
   }
   // Notes of the projects and clients added just now, in board order (sort_order counts up).

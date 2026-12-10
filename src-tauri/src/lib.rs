@@ -1,4 +1,6 @@
 mod data;
+#[cfg(windows)]
+mod focus_win;
 mod settings;
 #[cfg(windows)]
 mod widget_win;
@@ -8,7 +10,7 @@ use std::sync::Mutex;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, State, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
@@ -60,12 +62,13 @@ fn toggle_quick_capture(app: &AppHandle) {
             let _ = window.center();
             let _ = window.show();
             let _ = window.set_focus();
+            focus_quick(&window);
         }
         return;
     }
     let built = WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick".into()))
         .title("Quick capture")
-        .inner_size(680.0, 152.0)
+        .inner_size(680.0, 160.0)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)
@@ -73,8 +76,27 @@ fn toggle_quick_capture(app: &AppHandle) {
         .center()
         .focused(true)
         .build();
-    if let Err(e) = built {
-        eprintln!("Couldn't open the quick capture window: {e}");
+    match built {
+        Ok(window) => focus_quick(&window),
+        Err(e) => eprintln!("Couldn't open the quick capture window: {e}"),
+    }
+}
+
+/// Puts the keyboard in the quick capture box. `set_focus` sometimes leaves it in the app you were
+/// in (Windows' focus rules), or the window active but WebView2 without the keyboard, so typing
+/// went nowhere. Runs on the main thread, after the show and focus already queued there.
+fn focus_quick(window: &WebviewWindow) {
+    let quick = window.clone();
+    let queued = window.run_on_main_thread(move || {
+        #[cfg(windows)]
+        if let Ok(hwnd) = quick.hwnd() {
+            focus_win::bring_to_front(hwnd);
+        }
+        let webview: &Webview = quick.as_ref();
+        let _ = webview.set_focus();
+    });
+    if let Err(e) = queued {
+        eprintln!("Couldn't focus the quick capture window: {e}");
     }
 }
 

@@ -291,6 +291,103 @@ export const MIGRATIONS: string[] = [
   DROP TABLE project_templates;
   ALTER TABLE project_templates_new RENAME TO project_templates;
   `,
+
+  // v15: Contacts. The clients table now holds everyone: clients and the people a task is "with", and gets a
+  // phone number. Each person mentioned on a task without being a client becomes a contact (one per name,
+  // ignoring case; a contact of that name is reused), and every mention then points at its contact.
+  `
+  ALTER TABLE clients ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+
+  WITH mention AS (
+    SELECT t.id AS task_id,
+      trim(coalesce(json_extract(CASE WHEN m.type = 'object' THEN m.value END, '$.name'), '')) AS name,
+      trim(coalesce(json_extract(CASE WHEN m.type = 'object' THEN m.value END, '$.contact'), '')) AS contact
+    FROM tasks t, json_each(CASE WHEN json_valid(t.mentions) THEN t.mentions ELSE '[]' END) m
+    WHERE m.type = 'object' AND json_extract(CASE WHEN m.type = 'object' THEN m.value END, '$.client_id') IS NULL
+  ),
+  person AS (
+    SELECT name, contact, MIN(task_id) AS first_task FROM mention WHERE name <> '' GROUP BY lower(name)
+  )
+  INSERT INTO clients (name, email, phone)
+  SELECT name,
+    CASE WHEN instr(contact, '@') > 0 THEN contact ELSE '' END,
+    CASE WHEN instr(contact, '@') > 0 THEN '' ELSE contact END
+  FROM person
+  WHERE NOT EXISTS (SELECT 1 FROM clients c WHERE c.name = person.name COLLATE NOCASE)
+  ORDER BY first_task;
+
+  UPDATE tasks SET mentions = (
+    SELECT json_group_array(
+      CASE WHEN json_extract(m.value, '$.client_id') IS NULL
+        THEN json_set(m.value, '$.client_id', (
+          SELECT c.id FROM clients c
+          WHERE c.name = trim(coalesce(json_extract(m.value, '$.name'), '')) COLLATE NOCASE
+          ORDER BY c.id LIMIT 1))
+        ELSE json(m.value) END)
+    FROM json_each(tasks.mentions) m
+    WHERE m.type = 'object')
+  WHERE json_valid(mentions) AND mentions <> '[]';
+  `,
+
+  // v16: Network roles. Each person is a client (projects can be for them), team (people you work with or hand
+  // tasks to) or other, chosen by the user. Rows made on the old Clients page are clients: they have projects or
+  // notes, or no task mentions them. The ones v15 made from task mentions are team.
+  `
+  ALTER TABLE clients ADD COLUMN role TEXT NOT NULL DEFAULT 'team' CHECK (role IN ('client', 'team', 'other'));
+  UPDATE clients SET role = 'client'
+  WHERE id IN (SELECT client_id FROM projects WHERE client_id IS NOT NULL)
+     OR id IN (SELECT client_id FROM notes WHERE client_id IS NOT NULL)
+     OR id NOT IN (
+       SELECT json_extract(m.value, '$.client_id')
+       FROM tasks t, json_each(CASE WHEN json_valid(t.mentions) THEN t.mentions ELSE '[]' END) m
+       WHERE m.type = 'object' AND json_extract(m.value, '$.client_id') IS NOT NULL);
+  `,
+
+  // v17: categories are all equal. "Projects here are for a client" is a switch on any category (for_clients;
+  // the old Client one starts with it on), each has an icon the user picks, and the user sets their order
+  // (sort_order; today's order to begin with: the old built-ins, then by name). key and builtin are no longer used.
+  `
+  ALTER TABLE categories ADD COLUMN for_clients INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE categories ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder';
+  ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+  UPDATE categories SET for_clients = 1 WHERE key = 'client';
+  UPDATE categories SET icon = CASE key WHEN 'client' THEN 'briefcase' WHEN 'personal' THEN 'user'
+    WHEN 'study' THEN 'graduation-cap' ELSE 'folder' END;
+  UPDATE categories SET sort_order = (
+    SELECT COUNT(*) FROM categories c2
+    WHERE c2.builtin > categories.builtin
+       OR (c2.builtin = categories.builtin AND c2.name COLLATE NOCASE < categories.name COLLATE NOCASE));
+  `,
+
+  // v18: the starting categories are Personal, Study, Freelance. Projects point at ids, so renaming Client (id 1,
+  // still for clients) to Freelance only changes the label. It's skipped when the user renamed or deleted it, or
+  // already has a Freelance category (names are unique). The order changes only if it's still v17's first one.
+  // The temp table takes that check before the update moves anything.
+  `
+  UPDATE categories SET name = 'Freelance'
+  WHERE id = 1 AND name = 'Client'
+    AND NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Freelance' COLLATE NOCASE);
+
+  CREATE TEMP TABLE v18_order_untouched AS
+  SELECT (SELECT sort_order FROM categories WHERE id = 1) = 0
+     AND (SELECT sort_order FROM categories WHERE id = 2) = 1
+     AND (SELECT sort_order FROM categories WHERE id = 3) = 2 AS untouched;
+  UPDATE categories SET sort_order = CASE id WHEN 2 THEN 0 WHEN 3 THEN 1 ELSE 2 END
+  WHERE id IN (1, 2, 3) AND (SELECT untouched FROM v18_order_untouched) = 1;
+  DROP TABLE v18_order_untouched;
+  `,
+
+  // v19: a short description for the starting categories, only where it's still empty and the name is still the
+  // default (a renamed category may mean something else now).
+  `
+  UPDATE categories SET description = CASE id
+      WHEN 2 THEN 'Your own projects, hobbies and things at home'
+      WHEN 3 THEN 'Courses, exams and things you are learning'
+      WHEN 1 THEN 'Paid work you do for clients'
+    END
+  WHERE description = ''
+    AND ((id = 2 AND name = 'Personal') OR (id = 3 AND name = 'Study') OR (id = 1 AND name = 'Freelance'));
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

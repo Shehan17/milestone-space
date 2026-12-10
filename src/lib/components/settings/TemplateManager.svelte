@@ -117,7 +117,7 @@
             <p class="truncate text-sm text-fg">{t.name}</p>
             <p class="truncate text-xs text-faint">{t.category_name ?? "Category"} · {describeOutline(t.outline)}</p>
           </button>
-          <div class="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <div class="reveal flex shrink-0 gap-0.5">
             <button type="button" class="icon-btn" aria-label="Edit template" title="Edit" onclick={() => openEdit(t)}>
               <Icon name="edit" size={14} />
             </button>

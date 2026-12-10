@@ -1,7 +1,10 @@
+<!--
+  All tasks: every open task, one section per project in the projects' order, and the General tasks (no project,
+  code: Misc) last. Archived projects stay out.
+-->
 <script lang="ts">
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
-  import { goto } from "$app/navigation";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -18,7 +21,17 @@
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
   import { toast } from "$lib/toast.svelte";
-  import { type Milestone, type Priority, type Project, type Task, type TaskInput } from "$lib/types";
+  import {
+    MISC_COLOR,
+    MISC_LABEL,
+    MISC_PAGE,
+    inShownProject,
+    type Milestone,
+    type Priority,
+    type Project,
+    type Task,
+    type TaskInput,
+  } from "$lib/types";
 
   let tasks = $state<Task[]>([]);
   let projects = $state<Project[]>([]);
@@ -27,8 +40,8 @@
 
   type StatusFilter = "open" | "in_progress" | "today" | "high" | "done" | "all";
   let statusFilter = $state<StatusFilter>("open");
-  /** A project's id, or "all". */
-  let projectFilter = $state<number | "all">("all");
+  /** A project's id, "general" (tasks with no project) or "all". */
+  let projectFilter = $state<number | "general" | "all">("all");
 
   const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
@@ -51,7 +64,7 @@
   let visible = $derived(
     tasks
       .filter((t) => matchesStatus(t, statusFilter))
-      .filter((t) => projectFilter === "all" || t.project_id === projectFilter)
+      .filter((t) => projectFilter === "all" || t.project_id === (projectFilter === "general" ? null : projectFilter))
       .sort((a, b) => {
         if (a.due_date !== b.due_date) {
           if (!a.due_date) return 1;
@@ -75,17 +88,19 @@
     STATUS_FILTERS.map((f) => ({ ...f, count: tasks.filter((t) => matchesStatus(t, f.value)).length }))
   );
 
-  /** One section per project, in the projects' order. */
+  /** One section per project, in the projects' order, then the General tasks. */
   let groups = $derived(
-    projects
-      .map((p) => ({
+    [
+      ...projects.map((p) => ({
         key: String(p.id),
         name: p.name,
         color: p.color,
         href: `/projects/${p.id}?tab=tasks`,
+        general: false,
         tasks: visible.filter((t) => t.project_id === p.id),
-      }))
-      .filter((g) => g.tasks.length > 0)
+      })),
+      { key: "general", name: MISC_PAGE, color: MISC_COLOR, href: "/misc", general: true, tasks: visible.filter((t) => t.project_id === null) },
+    ].filter((g) => g.tasks.length > 0)
   );
 
   let filtered = $derived(statusFilter !== "open" || projectFilter !== "all");
@@ -97,10 +112,10 @@
 
   async function load() {
     const [t, p, m] = await Promise.all([getTasks(), getProjects(), getMilestones()]);
-    // Archived projects and their tasks stay out of this page, and so do Misc tasks (they have their own page).
+    // Archived projects and their tasks stay out of this page; General tasks (no project) are listed last.
     projects = p.filter((project) => !isArchived(project));
     const shown = new Set(projects.map((project) => project.id));
-    tasks = t.filter((task) => task.project_id !== null && shown.has(task.project_id));
+    tasks = t.filter((task) => inShownProject(task, shown));
     milestones = m;
     loaded = true;
   }
@@ -115,7 +130,7 @@
 
   function openNew() {
     editingId = null;
-    const projectId = projectFilter === "all" ? defaultProjectId(projects) : projectFilter;
+    const projectId = projectFilter === "all" ? defaultProjectId(projects) : projectFilter === "general" ? null : projectFilter;
     draft = emptyTask(projectId);
     formOpen = true;
   }
@@ -142,12 +157,7 @@
     } else {
       await updateTask(editingId, draft);
     }
-    // A Misc task leaves this page, so say where it went.
-    if (draft.project_id === null) {
-      toast.success(editingId === null ? "Task added to Misc" : "Moved to Misc", { action: { label: "Open", run: () => goto("/misc") } });
-    } else {
-      toast.success(editingId === null ? "Task added" : "Task saved");
-    }
+    toast.success(editingId === null ? "Task added" : "Task saved");
     formOpen = false;
     await load();
   }
@@ -199,7 +209,7 @@
   useShortcuts({ n: openNew });
 </script>
 
-<PageHeader title="All tasks" subtitle="Every task from your projects. Use the sun to add one to today's plan.">
+<PageHeader title="All tasks" subtitle="Every task from your projects, with your General tasks last. Use the sun to add one to today's plan.">
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openNew} title="New task (N)">
       <Icon name="plus" size={18} />New task
@@ -210,39 +220,49 @@
 <div class="page space-y-4.5 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <FilterPills options={statusTabs} bind:value={statusFilter} label="Filter by status" />
-    <div class="flex items-center gap-2">
+    <div class="toolbar">
       {#if filtered}
-        <button type="button" class="btn btn-ghost btn-sm" onclick={clearFilters}><Icon name="x" size={14} />Clear filters</button>
+        <button type="button" class="btn btn-ghost" onclick={clearFilters}><Icon name="x" size={15} />Clear filters</button>
       {/if}
       <select class="input input-sm w-48" bind:value={projectFilter} aria-label="Filter by project">
         <option value="all">All projects</option>
         {#each projects as project (project.id)}
           <option value={project.id}>{project.name}</option>
         {/each}
+        <option value="general">{MISC_LABEL}</option>
       </select>
     </div>
   </div>
 
   {#if !loaded}
-    <div class="card"><Skeleton rows={4} /></div>
+    <!-- Two project groups, the way the page will look. -->
+    {#each [3, 2] as rows, i (i)}
+      <div class="card">
+        <div class="card-header justify-start" aria-hidden="true">
+          <span class="skeleton size-2.5 rounded-inset"></span><span class="skeleton h-3 w-32"></span>
+        </div>
+        <Skeleton {rows} />
+      </div>
+    {/each}
   {:else}
     {#each groups as group (group.key)}
       <section class="card" aria-label={group.name}>
-        <div class="flex items-center gap-2.5 px-5 py-3.5">
-          <ProjectDot color={group.color} size={10} />
-          <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-strong">
+        <div class="card-header">
+          <h2 class="card-title">
+            <ProjectDot color={group.color} size={10} />
             {#if group.href}
-              <a href={group.href} class="hover:text-accent-text-strong">{group.name}</a>
+              <a href={group.href} class="truncate transition-colors duration-150 hover:text-accent-text-strong">{group.name}</a>
             {:else}
-              {group.name}
+              <span class="truncate">{group.name}</span>
             {/if}
+            <span class="count">{group.tasks.length}</span>
           </h2>
-          <span class="text-xs text-faint tabular-nums">{group.tasks.length}</span>
         </div>
-        <div class="divide-y divide-line border-t border-line">
+        <div class="divide-y divide-line">
           {#each group.tasks as task (task.id)}
-            <div animate:flip={{ duration: ms(200) }}>
-              <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} onstash={moveToStash} />
+            <div animate:flip={{ duration: ms() }}>
+              <!-- No stash for General tasks: a stash belongs to a project. -->
+              <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} onstash={group.general ? undefined : moveToStash} />
             </div>
           {/each}
         </div>
@@ -253,20 +273,20 @@
           <EmptyState
             icon="tasks"
             message="No tasks yet"
-            hint="Add tasks to your projects. Small everyday jobs go in Misc."
+            hint="Add tasks to your projects, or small everyday jobs to {MISC_PAGE}."
             action={{ label: "Add your first task", icon: "plus", primary: true, onclick: openNew }}
           />
         {:else if statusFilter === "open" && !filtered}
           <EmptyState icon="check-circle" message="All done" hint="No open tasks left. Nice." />
         {:else}
-          <EmptyState message="No tasks match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
+          <EmptyState icon="search" message="No tasks match these filters" action={{ label: "Clear filters", onclick: clearFilters }} />
         {/if}
       </div>
     {/each}
   {/if}
 </div>
 
-<Modal
+<Modal size="lg"
   open={formOpen}
   title={editingId === null ? "New task" : "Edit task"}
   submitLabel={editingId === null ? "Add task" : "Save"}
@@ -276,7 +296,11 @@
 >
   {#snippet aside()}
     {@const p = projects.find((x) => x.id === draft.project_id)}
-    {#if p}<span class="flex min-w-0 items-center gap-1.5"><ProjectDot color={p.color} /><span class="truncate">{p.name}</span></span>{/if}
+    {#if p}
+      <span class="flex min-w-0 items-center gap-1.5"><ProjectDot color={p.color} /><span class="truncate">{p.name}</span></span>
+    {:else if draft.project_id === null}
+      <span class="flex min-w-0 items-center gap-1.5"><ProjectDot color={MISC_COLOR} /><span class="truncate">{MISC_LABEL}</span></span>
+    {/if}
   {/snippet}
   <TaskForm bind:values={draft} {projects} {milestones} />
 </Modal>

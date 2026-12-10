@@ -11,7 +11,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
-import { applyAppearance } from "./theme";
+import { DEFAULT_THEME, applyAppearance, getTheme, setTheme } from "./theme";
 import { BUILTIN_CATEGORY_IDS } from "./types";
 import type { Priority, Project } from "./types";
 
@@ -57,6 +57,10 @@ export interface Settings {
   week_start: WeekStart;
   /** The date and time in the middle of the title bar. */
   title_bar_clock: boolean;
+  /** The New button at the top of the sidebar (N opens the same dialog either way). */
+  sidebar_new_button: boolean;
+  /** The "Capture from anywhere" card at the bottom of the sidebar; its × turns this off. */
+  sidebar_capture_tip: boolean;
 
   // Notifications. Times are "HH:MM" (24 h).
   notifications: boolean;
@@ -109,6 +113,8 @@ export const DEFAULT_SETTINGS: Settings = {
   time_format: "12h",
   week_start: "monday",
   title_bar_clock: true,
+  sidebar_new_button: true,
+  sidebar_capture_tip: true,
   notifications: true,
   reminder_days: [0, 1],
   daily_summary: true,
@@ -201,6 +207,31 @@ export async function setWidgetShown(shown: boolean) {
 export async function setWidgetOnTop(onTop: boolean) {
   await invoke("set_widget_on_top", { onTop });
   settings.widget_on_top = onTop;
+}
+
+/**
+ * Puts every preference back to its default: these settings and the theme. Not the database, not Start with
+ * Windows (the autostart plugin, not a setting), and the last backup time is kept. Returns an Undo.
+ */
+export async function resetSettings(): Promise<() => Promise<void>> {
+  const before = $state.snapshot(settings) as Settings;
+  const theme = getTheme();
+  setTheme(DEFAULT_THEME);
+  await applySettings({ ...DEFAULT_SETTINGS, last_backup_at: settings.last_backup_at });
+  return async () => {
+    setTheme(theme);
+    await applySettings({ ...before, last_backup_at: settings.last_backup_at });
+  };
+}
+
+/** Sets every setting to `values` and saves them; the ones Rust owns go through their own commands. */
+async function applySettings(values: Settings) {
+  if (values.show_widget !== settings.show_widget) await setWidgetShown(values.show_widget);
+  if (values.widget_on_top !== settings.widget_on_top) await setWidgetOnTop(values.widget_on_top);
+  assign({ ...values, quick_capture_keys: settings.quick_capture_keys });
+  await saveSettings();
+  // Last: if another app holds those keys this throws (shown as an error toast) and the current keys stay.
+  if (values.quick_capture_keys !== settings.quick_capture_keys) await setQuickCaptureKeys(values.quick_capture_keys);
 }
 
 /** With "Move to Archive", completed projects are left out of lists, pickers and Today. */

@@ -1,11 +1,12 @@
 <!--
-  Misc: small everyday jobs that don't belong to a project (update Windows, check a bill). They are
+  General tasks (code: Misc): small everyday jobs that don't belong to a project (update Windows, check a bill). They are
   tasks with no project, so the sun puts them on today's plan like any other task. A Misc task is
-  just a title and a priority (no milestone, status or due date) and doesn't show in All tasks.
+  just a title, a priority, an optional due date and mentions (no milestone or status). All tasks lists them too, last.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -14,13 +15,13 @@
   import TaskForm, { emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
   import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTaskStatus, setTasksPlanned, updateTask } from "$lib/db";
-  import { todayString } from "$lib/dates";
+  import { daysUntil, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
   import { toast } from "$lib/toast.svelte";
-  import type { Milestone, Priority, Project, Task, TaskInput } from "$lib/types";
+  import { MISC_PAGE, type Milestone, type Priority, type Project, type Task, type TaskInput } from "$lib/types";
 
   let tasks = $state<Task[]>([]);
   let projects = $state<Project[]>([]);
@@ -42,8 +43,19 @@
 
   const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
-  // Higher priority first, then oldest first.
-  let open = $derived(tasks.filter((t) => !t.is_done).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.id - b.id));
+  // Overdue or due within 3 days first (earliest first), then higher priority, then oldest first.
+  const isDueSoon = (t: Task) => t.due_date !== null && daysUntil(t.due_date) <= 3;
+  let open = $derived(
+    tasks
+      .filter((t) => !t.is_done)
+      .sort(
+        (a, b) =>
+          Number(isDueSoon(b)) - Number(isDueSoon(a)) ||
+          (isDueSoon(a) && isDueSoon(b) ? a.due_date!.localeCompare(b.due_date!) : 0) ||
+          PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] ||
+          a.id - b.id
+      )
+  );
   let done = $derived(tasks.filter((t) => t.is_done).sort((a, b) => b.id - a.id));
 
   // ----- Add -----
@@ -117,24 +129,20 @@
 
 <PageHeader
   narrow
-  title="Misc"
+  title={MISC_PAGE}
   subtitle="Small everyday jobs that don't need a project. Use the sun to add one to today's plan."
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">
-  <form
-    class="flex gap-2.5 rounded-item border border-line-strong bg-surface p-2 transition-colors duration-150 focus-within:border-accent"
-    onsubmit={add}
-  >
+  <form class="add-bar" onsubmit={add}>
     <input
       bind:this={newInput}
       bind:value={newText}
-      class="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm text-strong outline-none placeholder:text-faint"
       placeholder="Add a task and press Enter"
-      aria-label="New Misc task"
+      aria-label="New general task"
       title="N"
     />
-    <button type="submit" class="btn btn-primary h-10 shrink-0 px-4.5 text-sm" disabled={!newText.trim()}>Add</button>
+    <button type="submit" class="btn btn-primary btn-lg shrink-0" disabled={!newText.trim()}>Add</button>
   </form>
 
   <div class="card divide-y divide-line">
@@ -142,7 +150,7 @@
       <Skeleton />
     {:else}
       {#each open as task (task.id)}
-        <div animate:flip={{ duration: ms(200) }}>
+        <div animate:flip={{ duration: ms() }}>
           <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} />
         </div>
       {:else}
@@ -150,6 +158,7 @@
           icon="shapes"
           message={done.length > 0 ? "All done" : "Nothing here yet"}
           hint="Small things like updating Windows, installing an app or checking a bill."
+          action={{ label: "Add a task", icon: "plus", onclick: () => newInput?.focus() }}
         />
       {/each}
     {/if}
@@ -159,16 +168,17 @@
     <section class="card">
       <button
         type="button"
-        class="flex w-full cursor-pointer items-center gap-2 px-5 py-3.5 text-left text-sm font-semibold text-muted transition-colors duration-150 hover:text-strong"
+        class="flex min-h-14 w-full cursor-pointer items-center gap-2 px-5 py-3 text-left text-base font-semibold text-muted transition-colors duration-150 hover:text-strong"
         aria-expanded={showDone}
         onclick={() => (showDone = !showDone)}
       >
-        <Icon name={showDone ? "up" : "down"} size={16} />Done <span class="count">{done.length}</span>
+        <span class="transition-transform duration-150 ease-ui {showDone ? '' : '-rotate-90'}"><Icon name="down" size={16} /></span>
+        Done <span class="count">{done.length}</span>
       </button>
       {#if showDone}
-        <div class="divide-y divide-line border-t border-line">
+        <div class="divide-y divide-line border-t border-line" transition:slide={{ duration: ms() }}>
           {#each done as task (task.id)}
-            <div animate:flip={{ duration: ms(200) }}>
+            <div animate:flip={{ duration: ms() }}>
               <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} />
             </div>
           {/each}
@@ -178,6 +188,6 @@
   {/if}
 </div>
 
-<Modal open={editingId !== null} title="Edit task" onclose={() => (editingId = null)} onsubmit={saveEdit} ondelete={deleteEditing}>
+<Modal size="lg" open={editingId !== null} title="Edit task" onclose={() => (editingId = null)} onsubmit={saveEdit} ondelete={deleteEditing}>
   <TaskForm bind:values={draft} {projects} {milestones} />
 </Modal>

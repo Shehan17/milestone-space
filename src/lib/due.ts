@@ -21,7 +21,7 @@ export interface DueItem {
 
 export const DUE_KIND_ICONS: Record<DueKind, IconName> = { Task: "tasks", Milestone: "flag", Project: "projects" };
 
-/** Open items with a date. Work on completed projects no longer counts as due; Misc tasks have no due date. */
+/** Open items with a date. Work on completed projects no longer counts as due; Misc tasks always do. */
 export function dueItems(projects: Project[], milestones: Milestone[], tasks: Task[]): DueItem[] {
   const shown = new Set(projects.filter((p) => p.status !== "completed").map((p) => p.id));
   return [

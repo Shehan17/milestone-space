@@ -44,7 +44,7 @@
   }
 
   /** Shown on hover or keyboard focus only. */
-  const onHover = "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-within:opacity-100";
+  const onHover = "transition-control opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-within:opacity-100";
 
   /** Long notes stop at a fixed height and fade out; open the note to read the rest. */
   let clipped = $state(false);
@@ -78,7 +78,7 @@
 
   <div class="pointer-events-none relative px-4 pt-3.5 pb-4 {note.pinned_at ? 'pr-10' : ''}">
     {#if note.title.trim()}
-      <p class="text-[0.9375rem] leading-snug font-semibold break-words text-strong">{note.title}</p>
+      <p class="text-sm leading-snug font-semibold break-words text-strong">{note.title}</p>
     {/if}
     {#if html}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

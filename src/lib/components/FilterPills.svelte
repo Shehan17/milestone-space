@@ -1,12 +1,15 @@
 <!-- Filter pills: one is chosen (project category, task status). ← and → move between them. -->
 <script lang="ts" generics="T extends string | number">
+  import CategoryIcon from "./CategoryIcon.svelte";
+
   let {
     options,
     value = $bindable(),
     onchange,
     label,
   }: {
-    options: { value: T; label: string; count?: number }[];
+    /** `icon`: a category icon (CategoryIcon), shown before the label. */
+    options: { value: T; label: string; count?: number; icon?: string }[];
     value: T;
     onchange?: (value: T) => void;
     /** Read out by screen readers, e.g. "Filter by status". */
@@ -41,8 +44,9 @@
       onclick={() => select(option.value)}
       onkeydown={(e) => onkeydown(e, i)}
     >
+      {#if option.icon}<span class="{selected ? 'text-accent-text' : 'text-faint'}"><CategoryIcon icon={option.icon} /></span>{/if}
       {option.label}
-      {#if option.count !== undefined}<span class="text-xs font-normal text-faint tabular-nums">{option.count}</span>{/if}
+      {#if option.count !== undefined}<span class="text-xs font-normal tabular-nums {selected ? 'text-accent-text' : 'text-faint'}">{option.count}</span>{/if}
     </button>
   {/each}
 </div>

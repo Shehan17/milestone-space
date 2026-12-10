@@ -5,6 +5,6 @@
 
 <span
   class="inline-block shrink-0"
-  style="width: {size}px; height: {size}px; border-radius: {Math.round(size * 0.35)}px; background-color: {color}"
+  style="width: {size}px; height: {size}px; border-radius: {Math.round(size * 0.35)}px; background-color: {color}; box-shadow: var(--dot-ring)"
   aria-hidden="true"
 ></span>
