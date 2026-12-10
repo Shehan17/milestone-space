@@ -16,7 +16,6 @@
   import SettingsCard from "$lib/components/settings/SettingsCard.svelte";
   import TemplateManager from "$lib/components/settings/TemplateManager.svelte";
   import TimeSelect from "$lib/components/settings/TimeSelect.svelte";
-  import { appPaths } from "$lib/backup.svelte";
   import { getCategories } from "$lib/db";
   import { formatDate } from "$lib/dates";
   import { inQuietHours, sendTestNotification } from "$lib/notifications";
@@ -57,13 +56,11 @@
   // the debug build. The installed app turns it on the first time it runs (src-tauri/src/lib.rs).
   let autostart = $state(false);
   let version = $state("");
-  let databasePath = $state("");
   let categories = $state<Category[]>([]);
 
   onMount(async () => {
     if (!isDev) autostart = await isEnabled();
     version = await getVersion();
-    databasePath = (await appPaths()).database;
     categories = await getCategories();
     settings.default_category_id = validCategoryId(settings.default_category_id, categories);
   });
@@ -579,11 +576,6 @@
         <SettingsCard>
           <SettingRow label="MilestoneSpace" description="Your own workspace for projects, milestones, tasks and deadlines.">
             <span class="text-xs text-muted tabular-nums">Version {version}{isDev ? " (development build)" : ""}</span>
-          </SettingRow>
-          <SettingRow label="Database">
-            {#snippet below()}
-              <p class="input input-sm truncate text-muted select-all" title={databasePath}>{databasePath}</p>
-            {/snippet}
           </SettingRow>
           <SettingRow label="Source code" description="github.com/Shehan17/milestone-space">
             <button type="button" class="btn btn-secondary" onclick={() => openUrl(GITHUB_URL)}>
