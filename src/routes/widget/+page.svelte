@@ -265,7 +265,7 @@
   {#if error || loadError}
     <p class="truncate border-t border-line bg-chrome px-3.5 py-1.5 text-xs text-danger" title={error || loadError}>{error || loadError}</p>
   {/if}
-  <!-- The project choice is always there (so the field keeps its width), and lights up while the field has the focus. -->
+  <!-- The project choice shows only while the field (or the choice itself) has the focus. -->
   <form
     class="group/add flex shrink-0 items-center gap-2 border-t border-line bg-chrome py-2 pr-2 pl-3.5 focus-within:border-t-accent"
     onsubmit={add}
@@ -283,7 +283,7 @@
     />
     <button
       type="button"
-      class="chip flex max-w-32 shrink-0 items-center gap-1.5 group-focus-within/add:border-accent/60 group-focus-within/add:bg-accent/15 group-focus-within/add:text-accent-text-strong"
+      class="chip chip-on hidden max-w-32 shrink-0 items-center gap-1.5 group-focus-within/add:flex"
       title="Project (↑ / ↓ or scroll in the field to change)"
       aria-live="polite"
       onclick={() => (projectId = stepIn(projectIds, projectId, 1))}
