@@ -192,7 +192,7 @@
         <button
           type="button"
           tabindex="-1"
-          class="menu-item {isActive(i) ? 'menu-item-active' : 'hover:bg-hover hover:text-strong'}"
+          class="menu-item {isActive(i) ? 'menu-item-active' : ''}"
           onmousedown={(event) => event.preventDefault()}
           onclick={() => pick(option)}
         >

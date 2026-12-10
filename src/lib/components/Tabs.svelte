@@ -41,7 +41,8 @@
       group: "inline-flex h-9 max-w-full overflow-x-auto rounded-control border border-line bg-chrome p-0.75",
       button: "h-full rounded-inset px-3.5 text-ui font-medium",
       on: "bg-raised text-strong shadow-card",
-      off: "text-muted hover:bg-hover hover:text-strong",
+      // Half a tile on hover: --hover is lighter than --raised in the dark themes, so it would outshine the chosen one.
+      off: "text-muted hover:bg-raised/50 hover:text-strong",
     },
     underline: {
       // The line is an inset shadow, not a border, so the selected tab's border can cover it without

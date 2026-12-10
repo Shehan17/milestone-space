@@ -14,10 +14,11 @@
  *   Surfaces  chrome (window frame and title bar behind the panels; also wells: board columns,
  *             segmented controls) · canvas (the page panel) · sidebar (the sidebar panel)
  *             · surface (cards) · raised (dialogs, board cards, toasts)
- *             field (inputs) · hover (row and button hover) · selected (current nav item, tab, tracks)
+ *             field (inputs) · hover (row and button hover) · selected (current nav item, badges, avatars)
+ *             · track (progress bars and rings; selected in dark themes, a darker tint in light ones)
  *   Lines     line (borders, dividers) · line-strong (button and input borders, switches, kbd)
  *   Text      strong (titles) · fg (content) · muted (secondary) · faint (dates, counts, hints)
- *             Every text token passes WCAG AA (4.5:1) on every surface, in every theme.
+ *             Every text token passes WCAG AA (4.5:1) on every surface, chrome included, in every theme.
  *   Accent    accent (buttons, fills, focus ring) · accent-hover · accent-text (links, icons)
  *             · accent-text-strong (text on accent tints) · on-accent (text on accent buttons)
  *   Status    danger (overdue, high priority, delete) · danger-solid (delete button)
@@ -46,14 +47,14 @@
   --surface: #1f1f1f;
   --raised: #232323;
   --field: #1c1c1c;
-  --hover: #242424;
-  --selected: #2a2a2a;
+  --hover: #2e2e2e;
+  --selected: #343434;
   --line: #2b2b2b;
   --line-strong: #3a3a3a;
   --strong: #f2f2f2;
   --fg: #dcdcdc;
   --muted: #ababab;
-  --faint: #959595;
+  --faint: #979797;
   --accent: #2870e6;
   --accent-hover: #2263d6;
   --accent-text: #7fb2ff;
@@ -66,6 +67,10 @@
   --scrim: rgb(4 6 10 / 0.66);
   --overlay-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
   --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.25);
+  /* Progress tracks, the done toggle's ring and the edge of project dots (heavier in the light themes). */
+  --track: #2a2a2a;
+  --toggle-border: color-mix(in oklab, var(--faint) 60%, transparent);
+  --dot-ring: none;
   /* How much of a project's color tints its card (.project-card). */
   --project-card-tint: 2.5%;
 }
@@ -78,14 +83,15 @@
   --surface: #16161a;
   --raised: #1c1c21;
   --field: #111115;
-  --hover: #1f1f25;
-  --selected: #26262d;
+  --hover: #27272d;
+  --selected: #2d2d34;
+  --track: #26262d;
   --line: #26262d;
   --line-strong: #36363f;
   --strong: #f2f2f5;
   --fg: #d8d8de;
   --muted: #a8a8b3;
-  --faint: #8b8b96;
+  --faint: #8f8f9a;
   --accent: #5560d8;
   --accent-hover: #6a74e6;
   --accent-text: #a0a8f5;
@@ -101,14 +107,15 @@
   --surface: #1a2330;
   --raised: #1e2836;
   --field: #121925;
-  --hover: #222c3b;
-  --selected: #2a3546;
+  --hover: #2a3443;
+  --selected: #2f3a4b;
+  --track: #2a3546;
   --line: #2a3546;
   --line-strong: #3a475a;
   --strong: #e6ebf1;
   --fg: #cdd5df;
   --muted: #a3afbf;
-  --faint: #8593a7;
+  --faint: #909eb2;
   --accent: #2a74a3;
   --accent-hover: #3a8cc0;
   --accent-text: #74bde3;
@@ -116,14 +123,21 @@
   --success: #34d399;
 }
 
-/* Light themes: soft surfaces (no pure white), darker status colors so they stay readable. */
+/*
+ * Light themes: soft surfaces (no pure white), darker status colors so they stay readable. Text and status colors
+ * pass AA on chrome too (the title bar, the widget's bars). Thin marks get a little more weight than in the dark
+ * themes, where a light mark on a dark surface already stands out: a darker progress track, the done toggle's ring,
+ * an edge on project dots and a two-layer card shadow.
+ */
 :root[data-theme="light"],
 :root[data-theme="sand"] {
   color-scheme: light;
   --scrim: rgb(24 24 32 / 0.35);
   --overlay-shadow: 0 16px 40px -12px rgb(30 30 40 / 0.28), 0 2px 8px rgb(30 30 40 / 0.1);
-  --card-edge: 0 1px 2px rgb(30 30 40 / 0.06);
-  --success: #1f6b52;
+  --card-edge: 0 1px 2px rgb(30 30 40 / 0.07), 0 2px 6px -2px rgb(30 30 40 / 0.06);
+  --track: color-mix(in oklab, var(--strong) 14%, transparent);
+  --toggle-border: color-mix(in oklab, var(--faint) 75%, transparent);
+  --dot-ring: inset 0 0 0 1px rgb(30 30 40 / 0.14);
 }
 
 /* Daylight: soft gray with a violet accent. */
@@ -137,20 +151,21 @@
   --project-card-l: 0.9503;
   --field: #f7f7f9;
   --hover: #e2e2e8;
-  --selected: #d9d9e0;
-  --line: #d2d2d9;
+  --selected: #d2d2da;
+  --line: #cfcfd7;
   --line-strong: #bdbdc6;
   --strong: #1c1c22;
-  --fg: #2c2c33;
+  --fg: #27272e;
   --muted: #4c4c55;
-  --faint: #5e5e68;
+  --faint: #5a5a64;
   --accent: #6849c4;
   --accent-hover: #7a5ad6;
-  --accent-text: #6849c4;
-  --accent-text-strong: #5b3fb0;
-  --danger: #b02e2e;
+  --accent-text: #6345ba;
+  --accent-text-strong: #563ca7;
+  --danger: #a92c2c;
   --danger-solid: #c53b3b;
-  --warning: #a3420e;
+  --warning: #993e0d;
+  --success: #1d664e;
 }
 
 /* Sand: warm paper tones with a teal accent. */
@@ -164,20 +179,21 @@
   --project-card-l: 0.936;
   --field: #f8f4ee;
   --hover: #e5ddd1;
-  --selected: #d8cfc2;
-  --line: #d3c9bb;
+  --selected: #d4cabc;
+  --line: #d0c6b7;
   --line-strong: #c0b5a5;
   --strong: #24201b;
-  --fg: #322c26;
+  --fg: #2e2822;
   --muted: #4f4840;
-  --faint: #5f574d;
+  --faint: #5d554b;
   --accent: #1a655e;
   --accent-hover: #227a71;
-  --accent-text: #1a655e;
+  --accent-text: #196059;
   --accent-text-strong: #15524c;
-  --danger: #a82c2c;
+  --danger: #a12a2a;
   --danger-solid: #b83535;
-  --warning: #9a3f0d;
+  --warning: #923c0c;
+  --success: #1c614b;
 }
 
 @theme inline {
@@ -189,6 +205,7 @@
   --color-field: var(--field);
   --color-hover: var(--hover);
   --color-selected: var(--selected);
+  --color-track: var(--track);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-strong: var(--strong);
@@ -314,7 +331,10 @@
   }
   /* A filled, quiet button inside lists ("+ Plan"). */
   .btn-soft {
-    @apply bg-selected text-strong hover:bg-line-strong;
+    @apply bg-selected text-strong;
+    &:hover {
+      background-color: color-mix(in oklab, var(--selected), var(--strong) 10%);
+    }
   }
   .btn-ghost {
     @apply text-muted hover:bg-hover hover:text-strong;
@@ -348,7 +368,7 @@
     box-shadow: var(--overlay-shadow);
   }
   .menu-item {
-    @apply flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-sm text-fg;
+    @apply flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-sm text-fg hover:bg-hover hover:text-strong;
   }
   .menu-item-active {
     @apply bg-hover text-strong;
@@ -408,7 +428,7 @@
   }
   /* The round done toggle of tasks and milestones: a checkbox drawn as a circle with a check. */
   .check-round {
-    @apply transition-control grid size-5.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-2 border-faint/60 hover:border-accent checked:border-accent checked:bg-accent active:not-disabled:scale-88 disabled:cursor-not-allowed;
+    @apply transition-control grid size-5.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-2 border-(--toggle-border) hover:border-accent checked:border-accent checked:bg-accent active:not-disabled:scale-88 disabled:cursor-not-allowed;
     &::after {
       @apply -mt-0.5 h-2.75 w-1.5 scale-0 rotate-45 border-r-[2.5px] border-b-[2.5px] border-on-accent transition-transform duration-150 content-[''];
     }

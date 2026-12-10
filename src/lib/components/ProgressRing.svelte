@@ -19,7 +19,7 @@
   aria-valuenow={done}
   aria-label="{done} of {total} done"
 >
-  <circle cx="24" cy="24" r={RADIUS} fill="none" stroke="var(--selected)" stroke-width="5" />
+  <circle cx="24" cy="24" r={RADIUS} fill="none" stroke="var(--track)" stroke-width="5" />
   {#if fraction > 0}
     <circle
       cx="24"

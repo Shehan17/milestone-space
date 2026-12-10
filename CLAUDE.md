@@ -244,12 +244,17 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   control answering a press. Today keeps its three short stat tiles in a row (`StatCard`, the user's choice: a
   taller list pushed Coming up out of view).
 - Colors are semantic tokens defined per theme in `app.css` (see the comment at its top): surfaces
-  `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), lines `line line-strong`, text
+  `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), `track` (progress
+  bars and rings), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent
   buttons),
   `danger danger-solid warning success`. Use only these (`bg-surface`, `text-faint`, `border-line`...),
   never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 5 themes or the accent
-  picker (`theme.ts`). Every text token passes WCAG AA on every surface; keep it that way.
+  picker (`theme.ts`). Every text token passes WCAG AA on every surface, chrome included (the light themes'
+  accent picker shades too); keep it that way. The light themes give thin marks more weight through `--track`,
+  `--toggle-border` (the done toggle's ring) and `--dot-ring` (`ProjectDot`'s edge); in dark themes those equal the
+  old look. `--hover` stays about 0.045 OKLab lightness from `--raised` in every theme (as in the light ones), or
+  hovers vanish in dialogs, menus and toasts; `--selected` a step past it, and `--faint` must still pass AA on it.
 - No UI libraries, no heavy animations: transitions are 150 ms with `ease-ui` (`ms()` in `src/lib/motion.ts`, 0
   with reduced motion, followed live; `msOut()` 120 ms for things leaving, like a closing dialog). Animate only
   transform and opacity (plus colors). Controls use `transition-control` (an `@utility`: colors, translate, scale,

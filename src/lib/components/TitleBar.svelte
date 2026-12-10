@@ -50,12 +50,12 @@
     {/if}
   </div>
   <div class="flex h-10">
-    <button type="button" class="{buttonClass} hover:bg-selected" aria-label="Minimize" title="Minimize" onclick={() => appWindow.minimize()}>
+    <button type="button" class="{buttonClass} hover:bg-strong/10 active:bg-strong/15" aria-label="Minimize" title="Minimize" onclick={() => appWindow.minimize()}>
       <span class="h-px w-2.5 bg-current"></span>
     </button>
     <button
       type="button"
-      class="{buttonClass} hover:bg-selected"
+      class="{buttonClass} hover:bg-strong/10 active:bg-strong/15"
       aria-label={maximized ? "Restore" : "Maximize"}
       title={maximized ? "Restore" : "Maximize"}
       onclick={() => appWindow.toggleMaximize()}
