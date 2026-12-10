@@ -212,27 +212,28 @@
   {#if !loaded}
     <SkeletonCards />
   {:else if visible.length > 0}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-3.5">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
         <!--
           At rest a card shows only the name, category · client, progress and the due date (and the status when it
-          isn't Active). Its buttons float over the top corner on hover or keyboard focus, so they take no room.
+          isn't Active), on a wash of the project's color (.project-card). Its buttons float over the top corner on
+          hover or keyboard focus, so they take no room.
           The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
         -->
-        <article class="card-link group relative flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5 shadow-card">
+        <article class="card-link project-card group" style:--tint={project.color}>
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
-          <div class="flex items-center gap-3">
-            <ProjectAvatar name={project.name} color={project.color} />
+          <div class="flex items-center gap-3.5">
+            <ProjectAvatar name={project.name} color={project.color} size={44} tint={28} />
             <div class="min-w-0 flex-1">
               <p class="flex min-w-0 items-center gap-1.5">
-                <span class="truncate font-semibold text-strong" title={project.name}>{project.name}</span>
+                <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
                 {#if project.pinned_at}
                   <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
                 {/if}
               </p>
               <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
-              <p class="flex min-w-0 gap-1.5 text-xs text-faint">
+              <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
                 <span class="truncate">{project.category_name ?? "Project"}</span>
                 {#if project.client_name}
                   <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
@@ -242,7 +243,7 @@
           </div>
 
           <div
-            class="reveal pointer-events-none absolute top-3 right-3 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
+            class="reveal pointer-events-none absolute top-3.5 right-3.5 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
           >
             {#if project.local_path}
               {@const path = project.local_path}
@@ -265,9 +266,9 @@
             </button>
           </div>
 
-          <div class="mt-auto space-y-2">
+          <div class="mt-auto space-y-2.5">
             {#if project.task_count > 0}
-              <ProgressBar {done} total={project.task_count} color={project.color} />
+              <ProgressBar size="md" {done} total={project.task_count} color={project.color} />
             {/if}
             <div class="flex items-center justify-between gap-3 text-xs">
               <span class="truncate text-muted tabular-nums">
