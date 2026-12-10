@@ -451,7 +451,7 @@
    */
   .project-card {
     --tint: var(--accent);
-    @apply relative flex flex-col gap-5 rounded-card border p-5 shadow-card;
+    @apply relative flex flex-col gap-4.5 rounded-card border p-4.5 shadow-card;
     background-color: color-mix(in oklab, var(--tint) 2.5%, var(--surface));
     border-color: color-mix(in oklab, var(--tint) 12%, var(--line));
     &:hover {

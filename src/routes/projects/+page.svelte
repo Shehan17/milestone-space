@@ -211,7 +211,7 @@
   {#if !loaded}
     <SkeletonCards />
   {:else if visible.length > 0}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3.5">
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
         <!--
@@ -239,7 +239,7 @@
           </div>
 
           <div
-            class="reveal pointer-events-none absolute top-3.5 right-3.5 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
+            class="reveal pointer-events-none absolute top-3 right-3 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
           >
             {#if project.local_path}
               {@const path = project.local_path}
@@ -264,7 +264,7 @@
 
           <div class="mt-auto space-y-2.5">
             {#if project.task_count > 0}
-              <ProgressBar size="md" {done} total={project.task_count} color={project.color} />
+              <ProgressBar {done} total={project.task_count} color={project.color} />
             {/if}
             <div class="flex items-center justify-between gap-3 text-xs">
               <span class="truncate text-muted tabular-nums">
