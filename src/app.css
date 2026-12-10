@@ -466,12 +466,12 @@
     /*
      * Light themes don't mix the color in: their surface is itself slightly colored (Sand a warm beige), so a cool
      * color cancelled it (blue cards looked white) and a warm one added to it (peach). Instead every card gets the
-     * surface's lightness, the same small amount of color (chroma 0.015) and the project's hue, so all are equally
+     * surface's lightness, the same small amount of color (chroma 0.0075) and the project's hue, so all are equally
      * faint. Text keeps AA on every project color (at least 5.2:1). A grey project color stays grey (min(c, …)).
      */
     :root[data-theme="light"] &,
     :root[data-theme="sand"] & {
-      background-color: oklch(from var(--tint) var(--project-card-l) min(c, 0.015) h);
+      background-color: oklch(from var(--tint) var(--project-card-l) min(c, 0.0075) h);
     }
   }
   /* A card about something late (Today's Needs attention): a red edge and the faintest red tint. */

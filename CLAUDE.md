@@ -265,7 +265,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `.card-danger` / `.card-accent` (tinted cards: Needs attention, Getting started), `.project-card` (the Projects
   page's cards: a faint tint of the project's color, set as `--tint`. Dark themes mix 2.5% of it into the surface;
   light themes, whose surface is itself colored (mixing made blue cards look white on Sand), take the surface's
-  lightness `--project-card-l`, chroma 0.015 and the project's hue via `oklch(from …)`, so every card is equally faint), `.count`,
+  lightness `--project-card-l`, chroma 0.0075 and the project's hue via `oklch(from …)`, so every card is equally faint), `.count`,
   `.list-row`, `.reveal` (buttons that fade in while their `group` row or card is hovered or holds the focus; Tab
   still reaches them), `.toolbar` (filters above a list: every control 36px), `.add-bar` (Inbox and General
   tasks' one-line add form), `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
