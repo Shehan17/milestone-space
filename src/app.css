@@ -446,13 +446,13 @@
     @apply transition-control cursor-pointer hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0;
   }
   /*
-   * A project card (Projects page; use with .card-link): a faint even tint of the project's color (--tint) with an
-   * edge of the same color. Like a colored .note-card, but about 60% lighter, since every project has a color.
+   * A project card (Projects page; use with .card-link): the faintest even tint of the project's color (--tint)
+   * with an edge of the same color. Like a colored .note-card, but much lighter, since every project has a color.
    */
   .project-card {
     --tint: var(--accent);
     @apply relative flex flex-col gap-5 rounded-card border p-5 shadow-card;
-    background-color: color-mix(in oklab, var(--tint) 5%, var(--surface));
+    background-color: color-mix(in oklab, var(--tint) 2.5%, var(--surface));
     border-color: color-mix(in oklab, var(--tint) 12%, var(--line));
     &:hover {
       border-color: color-mix(in oklab, var(--tint) 22%, var(--line-strong));

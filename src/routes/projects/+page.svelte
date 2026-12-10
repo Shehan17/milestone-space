@@ -10,7 +10,6 @@
   import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
-  import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
   import SkeletonCards from "$lib/components/SkeletonCards.svelte";
   import StatusBadge from "$lib/components/StatusBadge.svelte";
@@ -223,23 +222,20 @@
         -->
         <article class="card-link project-card group" style:--tint={project.color}>
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
-          <div class="flex items-center gap-3.5">
-            <ProjectAvatar name={project.name} color={project.color} size={44} />
-            <div class="min-w-0 flex-1">
-              <p class="flex min-w-0 items-center gap-1.5">
-                <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
-                {#if project.pinned_at}
-                  <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
-                {/if}
-              </p>
-              <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
-              <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
-                <span class="truncate">{project.category_name ?? "Project"}</span>
-                {#if project.client_name}
-                  <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
-                {/if}
-              </p>
-            </div>
+          <div class="min-w-0">
+            <p class="flex min-w-0 items-center gap-1.5">
+              <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
+              {#if project.pinned_at}
+                <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
+              {/if}
+            </p>
+            <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
+            <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
+              <span class="truncate">{project.category_name ?? "Project"}</span>
+              {#if project.client_name}
+                <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
+              {/if}
+            </p>
           </div>
 
           <div

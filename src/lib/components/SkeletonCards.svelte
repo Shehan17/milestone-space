@@ -8,13 +8,10 @@
 <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4" aria-busy="true" aria-label="Loading">
   {#each { length: cards }, i (i)}
     <div class="card flex flex-col gap-5 p-5">
-      <div class="flex items-center gap-3.5">
-        <span class="skeleton size-11 shrink-0 rounded-item"></span>
-        <span class="flex-1 space-y-2">
-          <span class="skeleton block h-2.5" style="width: {WIDTHS[i % WIDTHS.length]}%"></span>
-          <span class="skeleton block h-2 w-1/3"></span>
-        </span>
-      </div>
+      <span class="space-y-2.5">
+        <span class="skeleton block h-3" style="width: {WIDTHS[i % WIDTHS.length]}%"></span>
+        <span class="skeleton block h-2 w-1/3"></span>
+      </span>
       <span class="mt-auto space-y-2.5">
         <span class="skeleton block h-2 w-full"></span>
         <span class="flex items-center justify-between">
