@@ -217,7 +217,7 @@
         {@const done = project.task_count - project.open_task_count}
         <!--
           At rest a card shows only the name, category · client, progress and the due date (and the status when it
-          isn't Active), on a wash of the project's color (.project-card). Its buttons float over the top corner on
+          isn't Active), tinted with the project's color like a note card (.project-card). Its buttons float over the top corner on
           hover or keyboard focus, so they take no room.
           The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
         -->

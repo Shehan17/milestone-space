@@ -446,19 +446,16 @@
     @apply transition-control cursor-pointer hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0;
   }
   /*
-   * A project card (Projects page; use with .card-link): its color (--tint) washes in from the top-left corner and
-   * fades into the surface, with an edge of the same color that strengthens on hover. At most 16% of the color
-   * under the text, mixed with the theme's surface (like .note-card), so text keeps its contrast in every theme.
+   * A project card (Projects page; use with .card-link): an even tint of the project's color (--tint) with an edge
+   * of the same color, exactly like a colored .note-card, so text keeps its contrast in every theme.
    */
   .project-card {
     --tint: var(--accent);
     @apply relative flex flex-col gap-5 rounded-card border p-5 shadow-card;
-    border-color: color-mix(in oklab, var(--tint) 24%, var(--line));
-    background:
-      radial-gradient(130% 100% at 0% 0%, color-mix(in oklab, var(--tint) 16%, var(--surface)) 0%, transparent 65%),
-      var(--surface);
+    background-color: color-mix(in oklab, var(--tint) 13%, var(--surface));
+    border-color: color-mix(in oklab, var(--tint) 30%, var(--line));
     &:hover {
-      border-color: color-mix(in oklab, var(--tint) 50%, var(--line-strong));
+      border-color: color-mix(in oklab, var(--tint) 55%, var(--line-strong));
     }
   }
   /* A card about something late (Today's Needs attention): a red edge and the faintest red tint. */
