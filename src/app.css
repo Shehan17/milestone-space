@@ -123,9 +123,6 @@
   --scrim: rgb(24 24 32 / 0.35);
   --overlay-shadow: 0 16px 40px -12px rgb(30 30 40 / 0.28), 0 2px 8px rgb(30 30 40 / 0.1);
   --card-edge: 0 1px 2px rgb(30 30 40 / 0.06);
-  /* None: on a light (and, in Sand, warm) surface even a faint tint shifts the hue, so cool colors looked white
-     and warm ones peach. Light cards keep one paper color; the project color is in the edge. */
-  --project-card-tint: 0%;
   --success: #1f6b52;
 }
 
@@ -136,6 +133,8 @@
   --sidebar: #dcdce2;
   --surface: #eeeef2;
   --raised: #f4f4f7;
+  /* The lightness of --surface (OKLCH), for project cards tinted to it (.project-card). */
+  --project-card-l: 0.9503;
   --field: #f7f7f9;
   --hover: #e2e2e8;
   --selected: #d9d9e0;
@@ -161,6 +160,8 @@
   --sidebar: #ddd5c8;
   --surface: #efe9df;
   --raised: #f4efe7;
+  /* The lightness of --surface (OKLCH), for project cards tinted to it (.project-card). */
+  --project-card-l: 0.936;
   --field: #f8f4ee;
   --hover: #e5ddd1;
   --selected: #d8cfc2;
@@ -451,8 +452,8 @@
     @apply transition-control cursor-pointer hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0;
   }
   /*
-   * A project card (Projects page; use with .card-link): the faintest even tint of the project's color (--tint;
-   * --project-card-tint per theme, none in light themes) with an edge of the same color.
+   * A project card (Projects page; use with .card-link): the faintest even tint of the project's color (--tint)
+   * with an edge of the same color.
    */
   .project-card {
     --tint: var(--accent);
@@ -461,6 +462,16 @@
     border-color: color-mix(in oklab, var(--tint) 12%, var(--line));
     &:hover {
       border-color: color-mix(in oklab, var(--tint) 22%, var(--line-strong));
+    }
+    /*
+     * Light themes don't mix the color in: their surface is itself slightly colored (Sand a warm beige), so a cool
+     * color cancelled it (blue cards looked white) and a warm one added to it (peach). Instead every card gets the
+     * surface's lightness, the same small amount of color (chroma 0.015) and the project's hue, so all are equally
+     * faint. Text keeps AA on every project color (at least 5.2:1). A grey project color stays grey (min(c, …)).
+     */
+    :root[data-theme="light"] &,
+    :root[data-theme="sand"] & {
+      background-color: oklch(from var(--tint) var(--project-card-l) min(c, 0.015) h);
     }
   }
   /* A card about something late (Today's Needs attention): a red edge and the faintest red tint. */
