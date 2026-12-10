@@ -388,6 +388,17 @@ export const MIGRATIONS: string[] = [
   WHERE description = ''
     AND ((id = 2 AND name = 'Personal') OR (id = 3 AND name = 'Study') OR (id = 1 AND name = 'Freelance'));
   `,
+
+  // v20: clearer descriptions for the starting categories (Study is any learning, not only school). Only where the
+  // description is still v19's text, so one the user wrote stays.
+  `
+  UPDATE categories SET description = 'Projects for yourself: side projects, hobbies and things you build for fun'
+  WHERE id = 2 AND description = 'Your own projects, hobbies and things at home';
+  UPDATE categories SET description = 'Things you''re learning, from uni assignments and exams to online courses and practice projects'
+  WHERE id = 3 AND description = 'Courses, exams and things you are learning';
+  UPDATE categories SET description = 'Client work you get paid for'
+  WHERE id = 1 AND description = 'Paid work you do for clients';
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

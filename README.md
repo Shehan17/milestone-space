@@ -85,7 +85,7 @@ a whole project in one line.
 ![New dialog](docs/screenshots/new-dialog.png)
 
 ### General tasks
-Small everyday jobs that don't belong to a project ("pay the internet bill"): just a title, a priority and
+To-dos that don't need a project ("cancel a subscription", "pay the internet bill"): just a title, a priority and
 done. They can be planned for today too.
 
 ![General tasks](docs/screenshots/misc.png)
@@ -122,7 +122,7 @@ backups and more.
 - **Note cards** for projects and clients: markdown, clickable checklists, colors, pinning, reorder by drag.
 - **Links and details** per project; open a project's local folder in Explorer or VS Code.
 - **Inbox** and **quick capture** from anywhere with a global shortcut.
-- **General tasks** for small everyday jobs.
+- **General tasks** for to-dos that don't need a project.
 - **All tasks** with filters, **Clients** with their own pages, and **Categories** (`G then K`).
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.
