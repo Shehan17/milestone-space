@@ -257,7 +257,7 @@
         compact
         message="Nothing for today"
         hint="Add one below, or pick a few from your projects."
-        action={{ label: "Plan my day", icon: "sun", onclick: () => attempt(() => openInMain("/?plan=1")) }}
+        action={{ label: "Open MilestoneSpace", onclick: () => attempt(() => openInMain("/")) }}
       />
     {/if}
   </div>
