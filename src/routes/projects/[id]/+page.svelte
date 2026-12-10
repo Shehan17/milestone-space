@@ -610,7 +610,7 @@
               <button type="button" class="min-w-0 flex-1 cursor-pointer truncate text-left text-sm text-fg" title={u.item.title} onclick={edit}>
                 {u.item.title}
               </button>
-              <span class="w-22 shrink-0 text-right"><DeadlineLabel date={u.item.due_date} /></span>
+              <span class="min-w-22 shrink-0 text-right"><DeadlineLabel date={u.item.due_date} /></span>
               <div class="row-actions {checkLeft ? 'row-actions-end' : ''}">
                 <button type="button" class="icon-btn size-8" aria-label="Edit {u.kind}" title="Edit" onclick={edit}>
                   <Icon name="edit" size={15} />
@@ -898,7 +898,7 @@
                     {/if}
                   </button>
                   {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
-                  <div class="w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
+                  <div class="min-w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
                   <div class="row-actions row-actions-end">
                     <button type="button" class="btn btn-soft btn-sm" title="Back to the task list" onclick={() => restoreFromStash(task)}>
                       <Icon name="archive-restore" size={14} />Restore

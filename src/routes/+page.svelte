@@ -405,7 +405,7 @@
       {/if}
     </div>
     <PriorityBadge priority={task.priority} />
-    <span class="w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} /></span>
+    <span class="min-w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} /></span>
   </label>
 {/snippet}
 

@@ -148,7 +148,7 @@
   </div>
 
   {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
-  <div class="w-22 shrink-0 text-right {task.is_done ? dim : ''}"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
+  <div class="min-w-22 shrink-0 text-right {task.is_done ? dim : ''}"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
 
   <!-- Float over the priority and due date on hover or keyboard focus (T, S, E and Delete also work on
        a focused row). The sun is in the accent color while the task is on today's list. -->
