@@ -168,7 +168,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   in side columns). Loading uses `Skeleton` shaped like the rows it stands for (`variant` `task`, `person`,
   `compact` for the widget) or `SkeletonCards` (the Projects grid); pages with a header (project, person) show
   its shape too.
-- Today's Overdue / This week / Coming up come from `dueItems()` in `src/lib/due.ts`.
+- Today's Overdue / This week / Coming up come from `dueItems()` in `src/lib/due.ts`. Every stat tile leads somewhere:
+  Overdue and This week switch the Coming up card to exactly the items they count (milestones and project
+  deadlines too) and scroll to it, clicking again goes back; Open tasks opens All tasks.
 - Friendly deadlines come from `src/lib/dates.ts` via `DeadlineLabel`: overdue red,
   within 3 days orange, otherwise gray; relative within a week, the date after that; nothing when
   there is no date. Parse dates as local, not with `new Date("YYYY-MM-DD")` (UTC).
@@ -238,8 +240,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `rounded-card` 10px, `rounded-dialog` 12px. Arbitrary radii only in miniatures (theme previews, title bar glyphs).
 - The "Refine Aurora" pass followed the taste-skill (github.com/Leonxlnx/taste-skill) where it fits an app: one
   type scale, one radius scale, one card and card header, at most two boxes deep, the accent kept for what matters
-  (the active project status is a dot, not an accent badge), no row of equal stat tiles (Today's At a glance is
-  one list), skeletons shaped like what they stand for, and every control answering a press.
+  (the active project status is a dot, not an accent badge), skeletons shaped like what they stand for, and every
+  control answering a press. Today keeps its three short stat tiles in a row (`StatCard`, the user's choice: a
+  taller list pushed Coming up out of view).
 - Colors are semantic tokens defined per theme in `app.css` (see the comment at its top): surfaces
   `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent

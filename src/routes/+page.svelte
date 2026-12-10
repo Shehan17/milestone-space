@@ -15,6 +15,7 @@
   import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
+  import StatCard from "$lib/components/StatCard.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import TaskForm, { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
@@ -205,16 +206,39 @@
 
   let shownProjects = $derived(projects.filter((p) => !isArchived(p)));
   let due = $derived(dueItems(shownProjects, milestones, tasks));
-  let overdueCount = $derived(due.filter((i) => daysUntil(i.date) < 0).length);
-  let thisWeekCount = $derived(
+  let overdue = $derived(due.filter((i) => daysUntil(i.date) < 0));
+  let thisWeek = $derived(
     due.filter((i) => {
       const days = daysUntil(i.date);
       return days >= 0 && days <= daysLeftInWeek();
-    }).length
+    })
   );
   let openTaskCount = $derived(tasks.filter((t) => !t.is_done && isOpenWork(t)).length);
   // Today's items are already in the plan or Needs attention, so this starts tomorrow.
   let comingUp = $derived(due.filter((i) => daysUntil(i.date) > 0).slice(0, 5));
+
+  // The Overdue and This week tiles switch the Coming up card to exactly the items they count (milestones and
+  // project deadlines too), and scroll to it; clicking the tile again goes back to Coming up.
+  type DueView = "soon" | "week" | "overdue";
+  const DUE_VIEWS: Record<DueView, { title: string; empty: string; hint?: string }> = {
+    soon: { title: "Coming up", empty: "Nothing due soon", hint: "Deadlines from the coming weeks show up here." },
+    week: { title: "Due this week", empty: "Nothing due this week" },
+    overdue: { title: "Overdue", empty: "Nothing overdue", hint: "You're all caught up." },
+  };
+  let dueView = $state<DueView>("soon");
+  let dueList = $derived(dueView === "overdue" ? overdue : dueView === "week" ? thisWeek : comingUp);
+  let dueCard = $state<HTMLElement>();
+  let dueFlash = $state(false);
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showDue(view: DueView) {
+    dueView = dueView === view ? "soon" : view;
+    if (dueView === "soon") return;
+    dueCard?.scrollIntoView({ behavior: ms() ? "smooth" : "auto", block: "nearest" });
+    dueFlash = true;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (dueFlash = false), 700);
+  }
 
   // Oldest pin first.
   let pinned = $derived(
@@ -576,42 +600,25 @@
       </div>
 
       <div class="flex min-w-0 flex-col gap-5">
-        <!-- One list of figures rather than a row of equal tiles: each line says what it counts. -->
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">At a glance</h2>
-          </div>
-          <ul class="divide-y divide-line">
-            <li class="flex items-center gap-3 px-5 py-3">
-              {#if loaded && overdueCount === 0}
-                <span class="grid size-8 shrink-0 place-items-center rounded-item bg-success/12 text-success"><Icon name="check-circle" size={16} /></span>
-                <span class="flex-1 text-ui text-fg">Nothing overdue</span>
-              {:else}
-                <span
-                  class="grid size-8 shrink-0 place-items-center rounded-item {overdueCount > 0 ? 'bg-danger/12 text-danger' : 'bg-selected text-muted'}"
-                >
-                  <Icon name="alert" size={16} />
-                </span>
-                <span class="flex-1 text-ui text-fg">Overdue</span>
-                <span class="text-figure font-semibold tabular-nums {overdueCount > 0 ? 'text-danger' : 'text-strong'}">
-                  {stat(overdueCount) ?? "–"}
-                </span>
-              {/if}
-            </li>
-            <li class="flex items-center gap-3 px-5 py-3">
-              <span class="grid size-8 shrink-0 place-items-center rounded-item bg-selected text-muted"><Icon name="calendar" size={16} /></span>
-              <span class="flex-1 text-ui text-fg">Due this week</span>
-              <span class="text-figure font-semibold text-strong tabular-nums">{stat(thisWeekCount) ?? "–"}</span>
-            </li>
-            <li>
-              <a href="/tasks" class="group flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-hover" title="All tasks (G then A)">
-                <span class="grid size-8 shrink-0 place-items-center rounded-item bg-selected text-muted"><Icon name="tasks" size={16} /></span>
-                <span class="flex-1 text-ui text-fg">Open tasks</span>
-                <span class="text-figure font-semibold text-strong tabular-nums">{stat(openTaskCount) ?? "–"}</span>
-                <span class="-mr-1.5 text-faint transition-transform duration-150 ease-ui group-hover:translate-x-0.5"><Icon name="chevron-right" size={16} /></span>
-              </a>
-            </li>
-          </ul>
+        <section class="grid grid-cols-3 gap-2.5" aria-label="At a glance">
+          <StatCard
+            label="Overdue"
+            value={stat(overdue.length)}
+            alert
+            pressed={dueView === "overdue"}
+            controls="due-list"
+            title={dueView === "overdue" ? "Back to Coming up" : "Show what's overdue"}
+            onclick={() => showDue("overdue")}
+          />
+          <StatCard
+            label="This week"
+            value={stat(thisWeek.length)}
+            pressed={dueView === "week"}
+            controls="due-list"
+            title={dueView === "week" ? "Back to Coming up" : "Show what's due this week"}
+            onclick={() => showDue("week")}
+          />
+          <StatCard label="Open tasks" value={stat(openTaskCount)} href="/tasks" title="All tasks (G then A)" />
         </section>
 
         <section class="card">
@@ -643,20 +650,30 @@
           {/if}
         </section>
 
-        <section class="card">
+        <section
+          bind:this={dueCard}
+          id="due-list"
+          class="card transition-control scroll-mt-4 {dueFlash ? 'ring-2 ring-accent/50' : ''}"
+        >
           <div class="card-header">
-            <h2 class="card-title">Coming up</h2>
+            <h2 class="card-title">
+              {DUE_VIEWS[dueView].title}
+              {#if dueView !== "soon"}<span class="count">{dueList.length}</span>{/if}
+            </h2>
+            {#if dueView !== "soon"}
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => (dueView = "soon")}>Show coming up</button>
+            {/if}
           </div>
           {#if !loaded}
             <Skeleton rows={2} />
           {:else}
             <div class="divide-y divide-line">
-              {#each comingUp as item (item.key)}
+              {#each dueList as item (item.key)}
                 {@const parts = calendarParts(item.date)}
                 <a href={item.href} class="flex items-center gap-3 px-5 py-2.5 transition-colors duration-150 hover:bg-hover">
                   <span class="w-10 shrink-0 text-center" title={formatLongDate(item.date)}>
                     <span class="eyebrow block">{parts.month}</span>
-                    <span class="block text-base leading-5 font-semibold text-strong">{parts.day}</span>
+                    <span class="block text-base leading-5 font-semibold {daysUntil(item.date) < 0 ? 'text-danger' : 'text-strong'}">{parts.day}</span>
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-ui text-fg">{item.title}</span>
@@ -666,7 +683,12 @@
                   </span>
                 </a>
               {:else}
-                <EmptyState compact icon="calendar" message="Nothing due soon" hint="Deadlines from the coming weeks show up here." />
+                <EmptyState
+                  compact
+                  icon={dueView === "overdue" ? "check-circle" : "calendar"}
+                  message={DUE_VIEWS[dueView].empty}
+                  hint={DUE_VIEWS[dueView].hint}
+                />
               {/each}
             </div>
           {/if}
