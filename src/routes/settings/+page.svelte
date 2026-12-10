@@ -244,7 +244,7 @@
   {@const c = theme.preview}
   <span class="flex h-18 flex-col gap-1.5 rounded-control p-2.5" style="background: {c.bg}">
     <span class="h-2.5 w-3/5 rounded-[3px]" style="background: {c.text}"></span>
-    <span class="flex flex-1 items-end rounded-[5px] p-1.25" style="background: {c.card}">
+    <span class="flex flex-1 items-end rounded-inset p-1.25" style="background: {c.card}">
       <span class="h-2 w-8.5 rounded-[3px]" style="background: {c.accent}"></span>
     </span>
   </span>

@@ -164,7 +164,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   placed, each in the shortest column), pinned ones first; drag or ←/→ reorders, P pins, Delete deletes with Undo.
   `NoteCard` renders the markdown (`src/lib/markdown.ts`) with clickable `- [ ]` checkboxes; `NoteEditor` opens a
   note in a `Modal` with no Save button: it saves as you type and on close, and creates a new note only once it has text.
-- Empty lists use `EmptyState` with a message, a hint and the button that fixes it.
+- Empty lists use `EmptyState` with an icon (required), a message, a hint and the button that fixes it (`compact`
+  in side columns). Loading uses `Skeleton` shaped like the rows it stands for (`variant` `task`, `person`,
+  `compact` for the widget) or `SkeletonCards` (the Projects grid); pages with a header (project, person) show
+  its shape too.
 - Today's Overdue / This week / Coming up come from `dueItems()` in `src/lib/due.ts`.
 - Friendly deadlines come from `src/lib/dates.ts` via `DeadlineLabel`: overdue red,
   within 3 days orange, otherwise gray; relative within a week, the date after that; nothing when
@@ -229,8 +232,14 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   when planned), edit and delete float over the end of the row on hover or focus (`.row-actions` in app.css), so the details keep that space otherwise. Done tasks are dimmed to 50%
   until the row is hovered or focused.
 - Type scale (app.css): `text-2xs` 12px badges/eyebrows, `text-xs` 13px meta, `text-ui` 14px buttons and
-  subtitles, `text-sm` 15px body, `text-base` 16px section titles, `text-title` 28px page titles.
-  Radii: `rounded-control` 6px, `rounded-item` 8px, `rounded-card` 10px, `rounded-dialog` 12px.
+  subtitles, `text-sm` 15px body, `text-base` 16px section titles (`.card-title`), `text-figure` 24px stat numbers,
+  `text-title` 28px page titles (every page, Today's greeting too). Nothing under 12px, and no `text-[…]` sizes.
+  Radii: `rounded-inset` 5px (inside a control: segmented tab, kbd), `rounded-control` 6px, `rounded-item` 8px,
+  `rounded-card` 10px, `rounded-dialog` 12px. Arbitrary radii only in miniatures (theme previews, title bar glyphs).
+- The "Refine Aurora" pass followed the taste-skill (github.com/Leonxlnx/taste-skill) where it fits an app: one
+  type scale, one radius scale, one card and card header, at most two boxes deep, the accent kept for what matters
+  (the active project status is a dot, not an accent badge), no row of equal stat tiles (Today's At a glance is
+  one list), skeletons shaped like what they stand for, and every control answering a press.
 - Colors are semantic tokens defined per theme in `app.css` (see the comment at its top): surfaces
   `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent
@@ -238,12 +247,22 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `danger danger-solid warning success`. Use only these (`bg-surface`, `text-faint`, `border-line`...),
   never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 5 themes or the accent
   picker (`theme.ts`). Every text token passes WCAG AA on every surface; keep it that way.
-- No UI libraries, no heavy animations: transitions are 150 ms (`ms()` in `src/lib/motion.ts`, 0 with
-  reduced motion). Icons are inline Lucide SVGs in `Icon.svelte`; add new ones from Lucide.
+- No UI libraries, no heavy animations: transitions are 150 ms with `ease-ui` (`ms()` in `src/lib/motion.ts`, 0
+  with reduced motion, followed live; `msOut()` 120 ms for things leaving, like a closing dialog). Animate only
+  transform and opacity (plus colors). Controls use `transition-control` (an `@utility`: colors, translate, scale,
+  opacity, never the outline) and answer a press: `.btn`, `.pill`, `.chip` and nav links move down 1px, `.icon-btn`
+  scales to 92%, `.check-round` and the `.switch` knob to 88%. Linked cards lift 2px on hover (`.card-link`), list
+  reorders use `animate:flip` with `ms()`, and sections that open (Stash, milestone tasks, Done) use `slide` and a
+  chevron that rotates. Depth is a 1px line plus `--card-edge` (`shadow-card`; a faint top highlight in dark
+  themes, a soft shadow in light ones). Icons are inline Lucide SVGs in `Icon.svelte`; add new ones from Lucide.
 - Shared classes in `src/app.css`: `.page` (+ `.page-narrow`; page width and padding, header and content),
   `.btn` + `.btn-primary/-secondary/-soft/-ghost/-danger/-danger-ghost/-sm/-lg` (`-lg` = a page header's
-  main action), `.icon-btn(-danger)`, `.input(-sm)`, `.card`, `.card-header`, `.card-title`, `.count`,
-  `.list-row`, `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
+  main action; the header's other buttons take its height, `h-10.5`), `.icon-btn(-danger)`, `.input(-sm)`, `.card`,
+  `.card-header` (every card's title bar), `.card-title`, `.card-link` (a card that is one link: lifts on hover),
+  `.card-danger` / `.card-accent` (tinted cards: Needs attention, Getting started), `.count`,
+  `.list-row`, `.reveal` (buttons that fade in while their `group` row or card is hovered or holds the focus; Tab
+  still reaches them), `.toolbar` (filters above a list: every control 36px), `.add-bar` (Inbox and General
+  tasks' one-line add form), `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
   `.checkbox`, `.check-round` (task/milestone done toggle), `.switch`, `.link`, `.menu` / `.menu-item(-active)`
   (every dropdown list). Reuse them instead of repeating long class lists. `select.input` uses customizable select
   (`appearance: base-select`, WebView2/Chromium 135+): the app's chevron and a `.menu`-style list, so a custom

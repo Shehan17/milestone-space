@@ -41,7 +41,7 @@
     </time>
   {/if}
   <div class="flex min-w-0 flex-1 items-center gap-2.5" data-tauri-drag-region>
-    <img src="/logo.png" alt="" class="pointer-events-none size-5 rounded-[5px]" />
+    <img src="/logo.png" alt="" class="pointer-events-none size-5 rounded-inset" />
     <span class="pointer-events-none truncate text-ui font-semibold text-strong">MilestoneSpace</span>
     {#if import.meta.env.DEV}
       <span class="badge pointer-events-none bg-accent/14 px-1.5 py-0 text-accent-text-strong" title="Development build: using tracker-dev.db">
