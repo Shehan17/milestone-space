@@ -39,6 +39,7 @@
 
   const isDev = import.meta.env.DEV;
   const GITHUB_URL = "https://github.com/Shehan17/milestone-space";
+  const WEBSITE_URL = "https://shehan17.github.io/milestone-space/";
 
   // Every change is saved right away. (Settings changed elsewhere, like the last backup time,
   // are already saved; saving them again is harmless.)
@@ -186,7 +187,7 @@
     },
     { id: "templates", label: "Templates", icon: "template", description: "Start new projects with milestones and tasks already in place." },
     { id: "data", label: "Data and backup", icon: "database", description: "Everything is stored on this computer. Keep a copy somewhere else." },
-    { id: "about", label: "About", icon: "info", description: "Version, database location and source code." },
+    { id: "about", label: "About", icon: "info", description: "Version, website and source code." },
   ];
 
   const isSection = (value: unknown): value is SectionId => SECTIONS.some((s) => s.id === value);
@@ -576,6 +577,11 @@
         <SettingsCard>
           <SettingRow label="MilestoneSpace" description="Your own workspace for projects, milestones, tasks and deadlines.">
             <span class="text-xs text-muted tabular-nums">Version {version}{isDev ? " (development build)" : ""}</span>
+          </SettingRow>
+          <SettingRow label="Website" description="shehan17.github.io/milestone-space">
+            <button type="button" class="btn btn-secondary" onclick={() => openUrl(WEBSITE_URL)}>
+              <Icon name="globe" size={14} />Open website
+            </button>
           </SettingRow>
           <SettingRow label="Source code" description="github.com/Shehan17/milestone-space">
             <button type="button" class="btn btn-secondary" onclick={() => openUrl(GITHUB_URL)}>
