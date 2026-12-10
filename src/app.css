@@ -66,6 +66,8 @@
   --scrim: rgb(4 6 10 / 0.66);
   --overlay-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
   --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.25);
+  /* How much of a project's color tints its card (.project-card). */
+  --project-card-tint: 2.5%;
 }
 
 /* Midnight: near-black with an indigo accent (the original look). */
@@ -121,6 +123,9 @@
   --scrim: rgb(24 24 32 / 0.35);
   --overlay-shadow: 0 16px 40px -12px rgb(30 30 40 / 0.28), 0 2px 8px rgb(30 30 40 / 0.1);
   --card-edge: 0 1px 2px rgb(30 30 40 / 0.06);
+  /* None: on a light (and, in Sand, warm) surface even a faint tint shifts the hue, so cool colors looked white
+     and warm ones peach. Light cards keep one paper color; the project color is in the edge. */
+  --project-card-tint: 0%;
   --success: #1f6b52;
 }
 
@@ -446,13 +451,13 @@
     @apply transition-control cursor-pointer hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0;
   }
   /*
-   * A project card (Projects page; use with .card-link): the faintest even tint of the project's color (--tint)
-   * with an edge of the same color. Like a colored .note-card, but much lighter, since every project has a color.
+   * A project card (Projects page; use with .card-link): the faintest even tint of the project's color (--tint;
+   * --project-card-tint per theme, none in light themes) with an edge of the same color.
    */
   .project-card {
     --tint: var(--accent);
     @apply relative flex flex-col gap-4.5 rounded-card border p-4.5 shadow-card;
-    background-color: color-mix(in oklab, var(--tint) 2.5%, var(--surface));
+    background-color: color-mix(in oklab, var(--tint) var(--project-card-tint), var(--surface));
     border-color: color-mix(in oklab, var(--tint) 12%, var(--line));
     &:hover {
       border-color: color-mix(in oklab, var(--tint) 22%, var(--line-strong));
