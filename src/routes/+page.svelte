@@ -15,7 +15,6 @@
   import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
-  import StatCard from "$lib/components/StatCard.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import TaskForm, { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
@@ -414,7 +413,7 @@
     {#if onremove}
       <button
         type="button"
-        class="icon-btn"
+        class="icon-btn reveal"
         aria-label="Take {task.title} off the plan"
         title="Take off the plan (the task stays in your tasks)"
         onclick={onremove}
@@ -435,24 +434,22 @@
 
 <div class="page space-y-5 pt-5 pb-12">
   {#if showOnboarding}
-    <section class="space-y-4 rounded-card border border-accent/25 bg-accent/[0.04] px-6 py-5" aria-label="Getting started">
+    <section class="card card-accent space-y-4 px-6 py-5" aria-label="Getting started">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-base font-semibold text-strong">Getting started</h2>
+          <h2 class="card-title">Getting started</h2>
           <p class="text-ui text-muted">{stepsDone} of {steps.length} done. Each step takes under a minute.</p>
         </div>
-        <button type="button" class="btn btn-sm border border-accent/25 text-muted hover:border-accent/50 hover:text-strong" onclick={hideOnboarding}>
-          Hide
-        </button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick={hideOnboarding}>Hide</button>
       </div>
       <ol class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-2.5">
         {#each steps as step, i (step.title)}
           <li>
             <button
               type="button"
-              class="flex h-full w-full cursor-pointer flex-col items-start gap-2 rounded-item border p-3.5 text-left transition-colors duration-150 hover:border-accent/50 {step.done
+              class="transition-control flex h-full w-full cursor-pointer flex-col items-start gap-2 rounded-item border p-3.5 text-left hover:border-accent/50 active:translate-y-px {step.done
                 ? 'border-accent/15'
-                : 'border-accent/25 bg-accent/[0.05]'}"
+                : 'border-accent/25 bg-accent/5'}"
               onclick={step.go}
             >
               <span
@@ -472,64 +469,62 @@
     </section>
   {/if}
 
-  <div class="flex flex-wrap items-start gap-5">
-    <div class="flex min-w-0 flex-[1_1_32.5rem] flex-col gap-5">
-      <section class="card">
-        <div class="flex items-center gap-4 px-5 py-4.5">
-          <ProgressRing done={doneCount} total={todayTasks.length} />
-          <div class="min-w-0 flex-1">
-            <h2 class="text-[1.0625rem] font-semibold text-strong">Today's plan</h2>
-            <p class="text-ui text-muted">
-              {loaded && todayTasks.length > 0 ? `${doneCount} of ${todayTasks.length} done` : "No tasks yet"}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="icon-btn {settings.show_widget ? 'text-accent-text hover:text-accent-text' : ''}"
-            aria-label={settings.show_widget ? "Hide the Today widget" : "Show on desktop"}
-            title={settings.show_widget ? "Hide the Today widget" : "Show today's plan on the desktop"}
-            aria-pressed={settings.show_widget}
-            onclick={() => setWidgetShown(!settings.show_widget)}
-          >
-            <Icon name="monitor" size={17} />
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            onclick={openAddTask}
-            title="Add an existing or new task to today (P / N)"
-          >
-            <Icon name="plus" size={15} />Add task
-          </button>
-        </div>
-        {#if !loaded}
-          <div class="border-t border-line"><Skeleton /></div>
-        {:else if todayTasks.length > 0}
-          <div class="divide-y divide-line border-t border-line">
-            {#each todayTasks as task (task.id)}
-              <div animate:flip={{ duration: ms() }}>
-                <TaskRow
-                  {task}
-                  showProject
-                  ontoggle={toggle}
-                  onedit={openEdit}
-                  ondelete={remove}
-                  onplan={(t) => unplan(t, "Removed from Today")}
-                />
+  <!-- Two columns once the page itself is wide enough (a container query, so the sidebar's width counts). -->
+  <div class="@container">
+    <div class="grid items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div class="flex min-w-0 flex-col gap-5">
+        <section class="card">
+          <div class="card-header py-3.5">
+            <div class="flex min-w-0 items-center gap-3.5">
+              <ProgressRing done={doneCount} total={todayTasks.length} />
+              <div class="min-w-0">
+                <h2 class="card-title">Today's plan</h2>
+                <p class="text-ui text-muted">
+                  {loaded && todayTasks.length > 0 ? `${doneCount} of ${todayTasks.length} done` : "No tasks yet"}
+                </p>
               </div>
-            {/each}
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                class="icon-btn size-9 {settings.show_widget ? 'text-accent-text hover:text-accent-text' : ''}"
+                aria-label={settings.show_widget ? "Hide the Today widget" : "Show on desktop"}
+                title={settings.show_widget ? "Hide the Today widget" : "Show today's plan on the desktop"}
+                aria-pressed={settings.show_widget}
+                onclick={() => setWidgetShown(!settings.show_widget)}
+              >
+                <Icon name="monitor" size={17} />
+              </button>
+              <button type="button" class="btn btn-ghost" onclick={openAddTask} title="Add an existing or new task to today (P / N)">
+                <Icon name="plus" size={15} />Add task
+              </button>
+            </div>
           </div>
-        {:else if projects.length === 0}
-          <div class="border-t border-line">
+          {#if !loaded}
+            <Skeleton />
+          {:else if todayTasks.length > 0}
+            <div class="divide-y divide-line">
+              {#each todayTasks as task (task.id)}
+                <div animate:flip={{ duration: ms() }}>
+                  <TaskRow
+                    {task}
+                    showProject
+                    ontoggle={toggle}
+                    onedit={openEdit}
+                    ondelete={remove}
+                    onplan={(t) => unplan(t, "Removed from Today")}
+                  />
+                </div>
+              {/each}
+            </div>
+          {:else if projects.length === 0}
             <EmptyState
               icon="projects"
               message="Welcome to MilestoneSpace"
               hint="Create your first project, or add a general task and start today's plan."
               action={{ label: "New project", icon: "plus", primary: true, onclick: () => goto("/projects?new=1") }}
             />
-          </div>
-        {:else}
-          <div class="border-t border-line">
+          {:else}
             <EmptyState
               icon="sun"
               message="Nothing planned yet"
@@ -538,113 +533,145 @@
                 : "Pick a few tasks from your projects to focus on today."}
               action={{ label: "Plan my day", icon: "sun", onclick: openPicker }}
             />
-          </div>
-        {/if}
-      </section>
-
-      {#if needsAttention.length > 0}
-        <section class="overflow-clip rounded-card border border-danger/30 bg-[color-mix(in_oklab,var(--danger)_4%,var(--surface))]">
-          <div class="flex flex-wrap items-center gap-2.5 px-5 py-4">
-            <span class="text-danger"><Icon name="alert" size={18} /></span>
-            <div class="min-w-0 flex-1">
-              <h2 class="text-base font-semibold text-strong">
-                {attentionText.title} <span class="count">{needsAttention.length}</span>
-              </h2>
-              <p class="text-xs text-muted">{attentionText.line}</p>
-            </div>
-            <button
-              type="button"
-              class="btn btn-sm border border-danger/30 text-strong hover:bg-danger/10"
-              onclick={() => addAllToToday(needsAttention.map((t) => t.id))}
-            >
-              Add all to plan
-            </button>
-          </div>
-          <div class="divide-y divide-danger/15 border-t border-danger/15">
-            {#each needsAttention as task (task.id)}
-              {@render offerRow(task, "")}
-            {/each}
-          </div>
+          {/if}
         </section>
-      {/if}
 
-      {#if leftover.length > 0}
+        {#if needsAttention.length > 0}
+          <section class="card card-danger">
+            <div class="card-header border-danger/15">
+              <div class="flex min-w-0 items-center gap-3">
+                <span class="text-danger"><Icon name="alert" size={18} /></span>
+                <div class="min-w-0">
+                  <h2 class="card-title">{attentionText.title} <span class="count">{needsAttention.length}</span></h2>
+                  <p class="text-xs text-muted">{attentionText.line}</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => addAllToToday(needsAttention.map((t) => t.id))}>
+                Add all to plan
+              </button>
+            </div>
+            <div class="divide-y divide-danger/15">
+              {#each needsAttention as task (task.id)}
+                {@render offerRow(task, "")}
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        {#if leftover.length > 0}
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">Unfinished from earlier days <span class="count">{leftover.length}</span></h2>
+              <button type="button" class="btn btn-ghost btn-sm" onclick={() => addAllToToday(leftover.map((t) => t.id))}>
+                Add all to plan
+              </button>
+            </div>
+            <div class="divide-y divide-line">
+              {#each leftover as task (task.id)}
+                {@render offerRow(task, `planned ${plannedLabel(task.planned_for!)}`, () => unplan(task, "Taken off the plan"))}
+              {/each}
+            </div>
+          </section>
+        {/if}
+      </div>
+
+      <div class="flex min-w-0 flex-col gap-5">
+        <!-- One list of figures rather than a row of equal tiles: each line says what it counts. -->
         <section class="card">
           <div class="card-header">
-            <h2 class="card-title">Unfinished from earlier days <span class="count">{leftover.length}</span></h2>
-            <button type="button" class="btn btn-ghost btn-sm" onclick={() => addAllToToday(leftover.map((t) => t.id))}>
-              Add all to plan
-            </button>
+            <h2 class="card-title">At a glance</h2>
           </div>
-          <div class="divide-y divide-line">
-            {#each leftover as task (task.id)}
-              {@render offerRow(task, `planned ${plannedLabel(task.planned_for!)}`, () => unplan(task, "Taken off the plan"))}
-            {/each}
-          </div>
-        </section>
-      {/if}
-    </div>
-
-    <div class="flex min-w-0 flex-[1_1_18.75rem] flex-col gap-5">
-      <section class="grid grid-cols-3 gap-2.5" aria-label="At a glance">
-        <StatCard label="Overdue" value={stat(overdueCount)} alert />
-        <StatCard label="This week" value={stat(thisWeekCount)} />
-        <StatCard label="Open tasks" value={stat(openTaskCount)} />
-      </section>
-
-      <section class="card">
-        <div class="flex items-center justify-between gap-3 px-4.5 pt-4 pb-2.5">
-          <h2 class="card-title">Pinned projects</h2>
-          <a href="/projects" class="link text-xs">All projects</a>
-        </div>
-        {#if !loaded}
-          <div class="border-t border-line"><Skeleton rows={2} /></div>
-        {:else}
-          {#each pinned as p (p.id)}
-            {@const done = p.task_count - p.open_task_count}
-            <a href="/projects/{p.id}" class="block space-y-2.5 border-t border-line px-4.5 py-3 transition-colors duration-150 hover:bg-hover">
-              <span class="flex items-center gap-2.5">
-                <ProjectAvatar name={p.name} color={p.color} size={28} />
-                <span class="min-w-0 flex-1 truncate font-medium text-strong">{p.name}</span>
-                <DeadlineLabel date={p.deadline} done={p.status === "completed"} />
-              </span>
-              <span class="flex items-center gap-2.5">
-                <ProgressBar {done} total={p.task_count} color={p.color} />
-                <span class="text-xs text-faint tabular-nums">{done}/{p.task_count}</span>
-              </span>
-            </a>
-          {:else}
-            <p class="border-t border-line px-4.5 py-4 text-xs text-faint">
-              Pin the projects you open most (the pin on a project) to keep them here.
-            </p>
-          {/each}
-        {/if}
-      </section>
-
-      <section class="card">
-        <h2 class="card-title px-4.5 pt-4 pb-2.5">Coming up</h2>
-        {#if !loaded}
-          <div class="border-t border-line"><Skeleton rows={2} /></div>
-        {:else}
-          {#each comingUp as item (item.key)}
-            {@const parts = calendarParts(item.date)}
-            <a href={item.href} class="flex items-center gap-3 border-t border-line px-4.5 py-2.5 transition-colors duration-150 hover:bg-hover">
-              <span class="w-10 shrink-0 text-center" title={formatLongDate(item.date)}>
-                <span class="eyebrow block text-[0.6875rem]">{parts.month}</span>
-                <span class="block text-lg leading-5.5 font-semibold text-strong">{parts.day}</span>
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-ui text-fg">{item.title}</span>
-                <span class="flex items-center gap-1.5 truncate text-xs text-faint">
-                  <ProjectDot color={item.color} />{item.kind} · {item.context}
+          <ul class="divide-y divide-line">
+            <li class="flex items-center gap-3 px-5 py-3">
+              {#if loaded && overdueCount === 0}
+                <span class="grid size-8 shrink-0 place-items-center rounded-item bg-success/12 text-success"><Icon name="check-circle" size={16} /></span>
+                <span class="flex-1 text-ui text-fg">Nothing overdue</span>
+              {:else}
+                <span
+                  class="grid size-8 shrink-0 place-items-center rounded-item {overdueCount > 0 ? 'bg-danger/12 text-danger' : 'bg-selected text-muted'}"
+                >
+                  <Icon name="alert" size={16} />
                 </span>
-              </span>
-            </a>
+                <span class="flex-1 text-ui text-fg">Overdue</span>
+                <span class="text-figure font-semibold tabular-nums {overdueCount > 0 ? 'text-danger' : 'text-strong'}">
+                  {stat(overdueCount) ?? "–"}
+                </span>
+              {/if}
+            </li>
+            <li class="flex items-center gap-3 px-5 py-3">
+              <span class="grid size-8 shrink-0 place-items-center rounded-item bg-selected text-muted"><Icon name="calendar" size={16} /></span>
+              <span class="flex-1 text-ui text-fg">Due this week</span>
+              <span class="text-figure font-semibold text-strong tabular-nums">{stat(thisWeekCount) ?? "–"}</span>
+            </li>
+            <li>
+              <a href="/tasks" class="group flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-hover" title="All tasks (G then A)">
+                <span class="grid size-8 shrink-0 place-items-center rounded-item bg-selected text-muted"><Icon name="tasks" size={16} /></span>
+                <span class="flex-1 text-ui text-fg">Open tasks</span>
+                <span class="text-figure font-semibold text-strong tabular-nums">{stat(openTaskCount) ?? "–"}</span>
+                <span class="-mr-1.5 text-faint transition-transform duration-150 ease-ui group-hover:translate-x-0.5"><Icon name="chevron-right" size={16} /></span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Pinned projects</h2>
+            <a href="/projects" class="link text-xs">All projects</a>
+          </div>
+          {#if !loaded}
+            <Skeleton rows={2} />
           {:else}
-            <p class="border-t border-line px-4.5 py-4 text-xs text-faint">Nothing else is due soon.</p>
-          {/each}
-        {/if}
-      </section>
+            <div class="divide-y divide-line">
+              {#each pinned as p (p.id)}
+                {@const done = p.task_count - p.open_task_count}
+                <a href="/projects/{p.id}" class="block space-y-2.5 px-5 py-3 transition-colors duration-150 hover:bg-hover">
+                  <span class="flex items-center gap-2.5">
+                    <ProjectAvatar name={p.name} color={p.color} size={28} />
+                    <span class="min-w-0 flex-1 truncate font-medium text-strong">{p.name}</span>
+                    <DeadlineLabel date={p.deadline} done={p.status === "completed"} />
+                  </span>
+                  <span class="flex items-center gap-2.5">
+                    <ProgressBar {done} total={p.task_count} color={p.color} />
+                    <span class="text-xs text-faint tabular-nums">{done}/{p.task_count}</span>
+                  </span>
+                </a>
+              {:else}
+                <EmptyState compact icon="pin" message="No pinned projects" hint="Pin a project from its card or page to keep it here." />
+              {/each}
+            </div>
+          {/if}
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Coming up</h2>
+          </div>
+          {#if !loaded}
+            <Skeleton rows={2} />
+          {:else}
+            <div class="divide-y divide-line">
+              {#each comingUp as item (item.key)}
+                {@const parts = calendarParts(item.date)}
+                <a href={item.href} class="flex items-center gap-3 px-5 py-2.5 transition-colors duration-150 hover:bg-hover">
+                  <span class="w-10 shrink-0 text-center" title={formatLongDate(item.date)}>
+                    <span class="eyebrow block">{parts.month}</span>
+                    <span class="block text-base leading-5 font-semibold text-strong">{parts.day}</span>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-ui text-fg">{item.title}</span>
+                    <span class="flex items-center gap-1.5 truncate text-xs text-faint">
+                      <ProjectDot color={item.color} />{item.kind} · {item.context}
+                    </span>
+                  </span>
+                </a>
+              {:else}
+                <EmptyState compact icon="calendar" message="Nothing due soon" hint="Deadlines from the coming weeks show up here." />
+              {/each}
+            </div>
+          {/if}
+        </section>
+      </div>
     </div>
   </div>
 </div>

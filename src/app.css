@@ -460,7 +460,7 @@
     @apply flex min-h-14 items-center justify-between gap-3 border-b border-line px-5 py-3;
   }
   .card-title {
-    @apply flex min-w-0 items-center gap-2 text-sm font-semibold text-strong;
+    @apply flex min-w-0 items-center gap-2 text-base font-semibold text-strong;
   }
   .count {
     @apply font-normal text-faint tabular-nums;
