@@ -507,7 +507,7 @@
         {:else if todayTasks.length > 0}
           <div class="divide-y divide-line border-t border-line">
             {#each todayTasks as task (task.id)}
-              <div animate:flip={{ duration: ms(200) }}>
+              <div animate:flip={{ duration: ms() }}>
                 <TaskRow
                   {task}
                   showProject

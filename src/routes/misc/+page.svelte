@@ -153,7 +153,7 @@
       <Skeleton />
     {:else}
       {#each open as task (task.id)}
-        <div animate:flip={{ duration: ms(200) }}>
+        <div animate:flip={{ duration: ms() }}>
           <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} />
         </div>
       {:else}
@@ -179,7 +179,7 @@
       {#if showDone}
         <div class="divide-y divide-line border-t border-line">
           {#each done as task (task.id)}
-            <div animate:flip={{ duration: ms(200) }}>
+            <div animate:flip={{ duration: ms() }}>
               <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} />
             </div>
           {/each}

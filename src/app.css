@@ -23,11 +23,16 @@
  *   Status    danger (overdue, high priority, delete) · danger-solid (delete button)
  *             · warning (due within 3 days) · success. Red and orange mean late or urgent, nothing else.
  *
- * Font: Onest (bundled, @fontsource-variable/onest in +layout.svelte).
+ * Font: Onest (bundled, @fontsource-variable/onest in +layout.svelte; SIL Open Font License).
  * Sizes: text-2xs (12px, badges and uppercase labels), text-xs (13px, meta), text-ui (14px, buttons,
- * subtitles), text-sm (15px, body), text-base (16px, section titles), text-title (28px, page titles).
- * Radius: rounded-control 6px (buttons, inputs), rounded-item 8px (small cards, tiles), rounded-card 10px
- * (cards, panels), rounded-dialog 12px.
+ * subtitles), text-sm (15px, body), text-base (16px, section titles), text-figure (24px, stat numbers),
+ * text-title (28px, page titles). Nothing smaller than 12px, and no sizes outside this scale.
+ * Radius: rounded-inset 5px (things inside a control: segmented tab, kbd), rounded-control 6px (buttons,
+ * inputs), rounded-item 8px (small cards, tiles), rounded-card 10px (cards, panels), rounded-dialog 12px.
+ * Depth: cards sit one step off the page with a 1px line and --card-edge (shadow-card): a faint top
+ * highlight in dark themes, a soft 1px shadow in light ones. Overlays use --overlay-shadow.
+ * Motion: 150 ms, ease-ui, transform and opacity only. Every control answers a press (a 1px push or a
+ * small scale), linked cards lift 2px on hover, buttons revealed on hover fade in (.reveal).
  * Spacing is the Tailwind scale; the Spacing setting changes --spacing (theme.ts).
  * Shared classes for buttons, inputs, cards, rows and labels are in @layer components below.
  */
@@ -60,6 +65,7 @@
   --success: #34d399;
   --scrim: rgb(4 6 10 / 0.66);
   --overlay-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.25);
 }
 
 /* Midnight: near-black with an indigo accent (the original look). */
@@ -114,6 +120,7 @@
   color-scheme: light;
   --scrim: rgb(24 24 32 / 0.35);
   --overlay-shadow: 0 16px 40px -12px rgb(30 30 40 / 0.28), 0 2px 8px rgb(30 30 40 / 0.1);
+  --card-edge: 0 1px 2px rgb(30 30 40 / 0.06);
   --success: #1f6b52;
 }
 
@@ -191,6 +198,7 @@
   --color-danger-solid: var(--danger-solid);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --shadow-card: var(--card-edge);
 }
 
 @theme {
@@ -205,16 +213,24 @@
   --text-ui--line-height: 1.25rem;
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.375rem;
+  --text-figure: 1.5rem;
+  --text-figure--line-height: 2rem;
+  --text-figure--letter-spacing: -0.01em;
   --text-title: 1.75rem;
   --text-title--line-height: 2.25rem;
   --text-title--letter-spacing: -0.02em;
 
+  --radius-inset: 0.3125rem;
   --radius-control: 0.375rem;
   --radius-item: 0.5rem;
   --radius-card: 0.625rem;
   --radius-dialog: 0.75rem;
 
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+
   --animate-appear: appear 150ms ease-out 150ms both;
+  /* Loading bars: fade in after 150 ms, then breathe gently until the data is there. */
+  --animate-skeleton: appear 150ms ease-out 150ms both, skeleton-pulse 1.6s ease-in-out 300ms infinite;
 
   @keyframes appear {
     from {
@@ -224,6 +240,18 @@
       opacity: 1;
     }
   }
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+/* What every control animates: its colors, and the small move when it's pressed. Never the outline (focus ring). */
+@utility transition-control {
+  transition-property: color, background-color, border-color, box-shadow, translate, scale, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-ui);
 }
 
 @layer base {
@@ -247,6 +275,7 @@
     ::after {
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
     }
   }
 }
@@ -262,7 +291,7 @@
   }
 
   .btn {
-    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control px-3.5 text-ui font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply transition-control inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control px-3.5 text-ui font-medium whitespace-nowrap active:not-disabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
   }
   /* The main action of a page (in its header). */
   .btn-lg {
@@ -292,7 +321,7 @@
   }
 
   .icon-btn {
-    @apply inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control p-1.5 text-faint transition-colors duration-150 hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40;
+    @apply transition-control inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control p-1.5 text-faint hover:bg-hover hover:text-fg active:not-disabled:scale-92 disabled:cursor-not-allowed disabled:opacity-40;
   }
   .icon-btn-danger {
     @apply hover:bg-danger/10 hover:text-danger;
@@ -373,7 +402,7 @@
   }
   /* The round done toggle of tasks and milestones: a checkbox drawn as a circle with a check. */
   .check-round {
-    @apply grid size-5.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-2 border-faint/60 transition-colors duration-150 hover:border-accent checked:border-accent checked:bg-accent disabled:cursor-not-allowed;
+    @apply transition-control grid size-5.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-2 border-faint/60 hover:border-accent checked:border-accent checked:bg-accent active:not-disabled:scale-88 disabled:cursor-not-allowed;
     &::after {
       @apply -mt-0.5 h-2.75 w-1.5 scale-0 rotate-45 border-r-[2.5px] border-b-[2.5px] border-on-accent transition-transform duration-150 content-[''];
     }
@@ -385,29 +414,46 @@
   .switch {
     @apply relative h-6.5 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors duration-150 checked:bg-accent disabled:cursor-not-allowed disabled:opacity-50;
     &::before {
-      @apply absolute top-0.75 left-0.75 size-5 rounded-full bg-white shadow-sm transition-transform duration-150 content-[''];
+      @apply absolute top-0.75 left-0.75 size-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-ui content-[''];
     }
     &:checked::before {
       @apply translate-x-4.5;
     }
+    &:active:not(:disabled)::before {
+      @apply scale-88;
+    }
   }
   /* Small toggle buttons, e.g. the date shortcuts under a date field. */
   .chip {
-    @apply cursor-pointer rounded-full border border-line px-2.5 py-0.5 text-xs text-muted transition-colors duration-150 hover:border-line-strong hover:bg-hover hover:text-strong;
+    @apply transition-control cursor-pointer rounded-full border border-line px-2.5 py-0.5 text-xs text-muted hover:border-line-strong hover:bg-hover hover:text-strong active:translate-y-px;
   }
   .chip-on {
     @apply border-accent/60 bg-accent/15 text-accent-text-strong hover:border-accent/60 hover:bg-accent/20 hover:text-accent-text-strong;
   }
   /* Filter pills (FilterPills.svelte): one is chosen. */
   .pill {
-    @apply inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line px-3.5 text-ui font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-strong;
+    @apply transition-control inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line px-3.5 text-ui font-medium whitespace-nowrap text-muted hover:border-line-strong hover:bg-hover hover:text-strong active:translate-y-px;
   }
   .pill-on {
-    @apply border-accent bg-accent/12 text-accent-text-strong hover:text-accent-text-strong;
+    @apply border-accent bg-accent/12 text-accent-text-strong hover:border-accent hover:bg-accent/18 hover:text-accent-text-strong;
   }
 
   .card {
-    @apply overflow-clip rounded-card border border-line bg-surface;
+    @apply overflow-clip rounded-card border border-line bg-surface shadow-card;
+  }
+  /* A card that is one link or button (project cards): it lifts 2px under the mouse and settles when pressed. */
+  .card-link {
+    @apply transition-control cursor-pointer hover:-translate-y-0.5 hover:border-line-strong active:translate-y-0;
+  }
+  /* A card about something late (Today's Needs attention): a red edge and the faintest red tint. */
+  .card-danger {
+    @apply border-danger/30;
+    background-color: color-mix(in oklab, var(--danger) 4%, var(--surface));
+  }
+  /* A card that invites a first step (Today's Getting started): an accent edge and tint. */
+  .card-accent {
+    @apply border-accent/25;
+    background-color: color-mix(in oklab, var(--accent) 4%, var(--surface));
   }
   /* The title bar of a card: the same height with or without a button in it. */
   .card-header {
@@ -421,6 +467,20 @@
   }
   .list-row {
     @apply flex min-h-13 items-center gap-3.5 px-5 py-2 transition-colors duration-150 hover:bg-hover;
+  }
+  /*
+   * Buttons that show only while their row or card is under the mouse or holds the keyboard focus
+   * (the parent needs `group`). They fade in; from the keyboard, Tab still reaches them.
+   */
+  .reveal {
+    @apply opacity-0 transition-opacity duration-150 ease-ui group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100;
+  }
+  /* A row of filters and views above a list: every control in it is 36px tall. */
+  .toolbar {
+    @apply flex flex-wrap items-center gap-2;
+    & .input {
+      @apply h-9 py-0;
+    }
   }
   /*
    * A row's buttons (Today, edit, delete) that float over its end, just before the done toggle, on
@@ -450,14 +510,14 @@
     @apply text-2xs font-semibold tracking-[0.06em] text-faint uppercase;
   }
   .kbd {
-    @apply inline-flex min-w-5 items-center justify-center rounded-[0.3125rem] border border-line-strong bg-hover px-1.5 py-px font-sans text-2xs font-medium text-muted;
+    @apply inline-flex min-w-5 items-center justify-center rounded-inset border border-line-strong bg-hover px-1.5 py-px font-sans text-2xs font-medium text-muted;
   }
   /* For a tight hint bar (quick capture). */
   .kbd-sm {
-    @apply min-w-4.5 px-1 py-0 text-[0.6875rem] leading-4;
+    @apply min-w-4.5 px-1 py-0 leading-4;
   }
   .badge {
-    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-2xs font-semibold whitespace-nowrap;
+    @apply inline-flex items-center gap-1 rounded-control px-2 py-0.5 text-2xs font-semibold whitespace-nowrap;
   }
   .link {
     @apply cursor-pointer text-accent-text underline-offset-2 hover:underline;
@@ -468,7 +528,7 @@
    */
   .note-card {
     --card-bg: var(--surface);
-    @apply relative rounded-card border border-line bg-(--card-bg) transition-colors duration-150 hover:border-line-strong;
+    @apply relative rounded-card border border-line bg-(--card-bg) shadow-card transition-colors duration-150 hover:border-line-strong;
     &[data-tint] {
       --card-bg: color-mix(in oklab, var(--tint) 13%, var(--surface));
       border-color: color-mix(in oklab, var(--tint) 30%, var(--line));
@@ -486,7 +546,7 @@
   }
   /* Loading placeholder bars. They fade in after 150 ms, so fast loads show nothing at all. */
   .skeleton {
-    @apply animate-appear rounded bg-hover;
+    @apply animate-skeleton rounded-full bg-selected;
   }
 }
 

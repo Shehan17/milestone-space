@@ -727,7 +727,7 @@
                 {#if open}
                   <div class="-mx-4.5 -mb-4 cursor-auto divide-y divide-line border-t border-line" data-milestone-tasks>
                     {#each tasks.filter((t) => t.milestone_id === m.id) as task (task.id)}
-                      <div animate:flip={{ duration: ms(200) }}>
+                      <div animate:flip={{ duration: ms() }}>
                         <TaskRow
                           {task}
                           showMilestone={false}
@@ -803,7 +803,7 @@
       {:else}
         <section class="card divide-y divide-line">
           {#each visibleTasks as task (task.id)}
-            <div animate:flip={{ duration: ms(200) }}>
+            <div animate:flip={{ duration: ms() }}>
               <TaskRow
                 {task}
                 ontoggle={toggleTask}
@@ -847,7 +847,7 @@
           {#if stashOpen}
             <div class="divide-y divide-line border-t border-line">
               {#each stashed as task (task.id)}
-                <div class="group list-row" animate:flip={{ duration: ms(200) }}>
+                <div class="group list-row" animate:flip={{ duration: ms() }}>
                   <button
                     type="button"
                     class="min-w-0 flex-1 cursor-pointer text-left"

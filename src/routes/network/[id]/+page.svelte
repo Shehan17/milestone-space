@@ -239,7 +239,7 @@
       </h2>
       <div class="card divide-y divide-line">
         {#each open as task (task.id)}
-          <div animate:flip={{ duration: ms(200) }}>
+          <div animate:flip={{ duration: ms() }}>
             <TaskRow {task} showProject ontoggle={toggle} onedit={openEditTask} ondelete={removeTask} onplan={togglePlanned} />
           </div>
         {:else}
@@ -266,7 +266,7 @@
           {#if showDone}
             <div class="divide-y divide-line border-t border-line">
               {#each done as task (task.id)}
-                <div animate:flip={{ duration: ms(200) }}>
+                <div animate:flip={{ duration: ms() }}>
                   <TaskRow {task} showProject ontoggle={toggle} onedit={openEditTask} ondelete={removeTask} />
                 </div>
               {/each}
