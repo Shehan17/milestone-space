@@ -2,7 +2,6 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import CategoryIcon from "$lib/components/CategoryIcon.svelte";
   import DeadlineLabel from "$lib/components/DeadlineLabel.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Field from "$lib/components/Field.svelte";
@@ -216,57 +215,69 @@
     <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-3.5">
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
-        <!-- The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring. -->
-        <article class="card-link group relative flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5 shadow-card">
+        <!--
+          At rest a card shows only the name, category · client, progress and the due date (and the status when it
+          isn't Active). Its buttons float over the top corner on hover or keyboard focus, so they take no room.
+          The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
+        -->
+        <article class="card-link group relative flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5 shadow-card">
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
           <div class="flex items-center gap-3">
             <ProjectAvatar name={project.name} color={project.color} />
             <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-strong" title={project.name}>{project.name}</p>
+              <p class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate font-semibold text-strong" title={project.name}>{project.name}</span>
+                {#if project.pinned_at}
+                  <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
+                {/if}
+              </p>
               <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
-              <p class="flex min-w-0 items-center gap-1.5 text-xs text-faint">
-                <CategoryIcon icon={project.category_icon} size={12} />
+              <p class="flex min-w-0 gap-1.5 text-xs text-faint">
                 <span class="truncate">{project.category_name ?? "Project"}</span>
                 {#if project.client_name}
                   <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
                 {/if}
               </p>
             </div>
-            <div class="relative flex shrink-0 items-center gap-0.5">
-              {#if project.local_path}
-                {@const path = project.local_path}
-                <span class="reveal flex gap-0.5">
-                  <button type="button" class="icon-btn" aria-label="Open folder" title="Open folder" onclick={() => openPath(openFolder, path)}>
-                    <Icon name="folder" size={16} />
-                  </button>
-                  <button type="button" class="icon-btn" aria-label="Open in VS Code" title="Open in VS Code" onclick={() => openPath(openInVsCode, path)}>
-                    <Icon name="code" size={16} />
-                  </button>
-                </span>
-              {/if}
-              <button
-                type="button"
-                class="icon-btn {project.pinned_at ? 'text-accent-text' : 'reveal'}"
-                aria-label={project.pinned_at ? "Unpin" : "Pin to Today"}
-                aria-pressed={!!project.pinned_at}
-                title={project.pinned_at ? "Unpin" : "Pin to Today"}
-                onclick={() => togglePinned(project)}
-              >
-                <Icon name="pin" size={16} />
-              </button>
-            </div>
           </div>
-          {#if project.task_count > 0}
-            <div class="flex items-center gap-2.5" title="{done} of {project.task_count} tasks done">
+
+          <div
+            class="reveal pointer-events-none absolute top-3 right-3 flex gap-0.5 rounded-item border border-line bg-raised p-0.5 shadow-card group-focus-within:pointer-events-auto group-hover:pointer-events-auto"
+          >
+            {#if project.local_path}
+              {@const path = project.local_path}
+              <button type="button" class="icon-btn" aria-label="Open folder" title="Open folder" onclick={() => openPath(openFolder, path)}>
+                <Icon name="folder" size={16} />
+              </button>
+              <button type="button" class="icon-btn" aria-label="Open in VS Code" title="Open in VS Code" onclick={() => openPath(openInVsCode, path)}>
+                <Icon name="code" size={16} />
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="icon-btn {project.pinned_at ? 'text-accent-text hover:text-accent-text' : ''}"
+              aria-label={project.pinned_at ? "Unpin" : "Pin to Today"}
+              aria-pressed={!!project.pinned_at}
+              title={project.pinned_at ? "Unpin from Today" : "Pin to Today"}
+              onclick={() => togglePinned(project)}
+            >
+              <Icon name="pin" size={16} />
+            </button>
+          </div>
+
+          <div class="mt-auto space-y-2">
+            {#if project.task_count > 0}
               <ProgressBar {done} total={project.task_count} color={project.color} />
-              <span class="text-xs text-muted tabular-nums">{project.open_task_count} open</span>
+            {/if}
+            <div class="flex items-center justify-between gap-3 text-xs">
+              <span class="truncate text-muted tabular-nums">
+                {project.task_count > 0 ? `${done} of ${project.task_count} done` : "No tasks yet"}
+              </span>
+              <span class="flex shrink-0 items-center gap-2">
+                {#if project.status !== "active"}<StatusBadge status={project.status} />{/if}
+                <DeadlineLabel date={project.deadline} done={project.status === "completed"} />
+              </span>
             </div>
-          {:else}
-            <p class="text-xs text-faint">No tasks yet</p>
-          {/if}
-          <div class="flex items-center justify-between gap-3">
-            <StatusBadge status={project.status} />
-            <DeadlineLabel date={project.deadline} done={project.status === "completed"} />
           </div>
         </article>
       {/each}
