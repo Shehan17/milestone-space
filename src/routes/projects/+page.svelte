@@ -75,8 +75,12 @@
   // With "Move to Archive" (Settings), completed projects only show under the Archive tab.
   let listed = $derived(ofClient.filter((p) => !isArchived(p)));
   let ofType = $derived(typeFilter === "all" ? ofClient : ofClient.filter((p) => p.category_id === typeFilter));
+  // Active first, then On hold, then Completed (PROJECT_STATUSES order); within each, the deadline order from
+  // getProjects() (the sort is stable).
   let visible = $derived(
-    statusFilter === "all" ? ofType.filter((p) => !isArchived(p)) : ofType.filter((p) => p.status === statusFilter)
+    (statusFilter === "all" ? ofType.filter((p) => !isArchived(p)) : ofType.filter((p) => p.status === statusFilter)).toSorted(
+      (a, b) => PROJECT_STATUSES.indexOf(a.status) - PROJECT_STATUSES.indexOf(b.status)
+    )
   );
 
   let typeTabs = $derived([
