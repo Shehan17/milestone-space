@@ -17,6 +17,12 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - `npm run tauri build` makes only the NSIS installer (`bundle.targets` is `["nsis"]`), in
   `src-tauri/target/release/bundle/nsis/`. No `.msi`: it installs to Program Files, the setup .exe per user to
   `AppData\Local\MilestoneSpace`, and mixing the two left two copies and a broken startup entry.
+- The installer uses our own NSIS template, `src-tauri/windows/installer.nsi` (`bundle.windows.nsis.template`):
+  Tauri's default for the pinned `@tauri-apps/cli` 2.12.1 (keep it pinned; on an upgrade, diff against the new
+  default), with changes listed at its top and marked "MilestoneSpace". A first install has one page (Install,
+  Options: folder and desktop shortcut) and a Finish page; an update shows no pages, goes into the old folder and
+  reopens the app; older over newer is refused. The uninstaller never deletes the app data folder (no
+  "Delete the application data" box). Publisher is `Shehan` (`Software\Shehan\MilestoneSpace`): don't change it.
 
 ## Data: do not lose it
 
