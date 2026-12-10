@@ -376,6 +376,18 @@ export const MIGRATIONS: string[] = [
   WHERE id IN (1, 2, 3) AND (SELECT untouched FROM v18_order_untouched) = 1;
   DROP TABLE v18_order_untouched;
   `,
+
+  // v19: a short description for the starting categories, only where it's still empty and the name is still the
+  // default (a renamed category may mean something else now).
+  `
+  UPDATE categories SET description = CASE id
+      WHEN 2 THEN 'Your own projects, hobbies and things at home'
+      WHEN 3 THEN 'Courses, exams and things you are learning'
+      WHEN 1 THEN 'Paid work you do for clients'
+    END
+  WHERE description = ''
+    AND ((id = 2 AND name = 'Personal') OR (id = 3 AND name = 'Study') OR (id = 1 AND name = 'Freelance'));
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

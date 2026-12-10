@@ -54,7 +54,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - All SQL lives in `src/lib/db.ts` (typed get/add/update/delete per table). Types in `src/lib/types.ts`.
 - Project categories live in the `categories` table (v14); `projects.category_id` and
   `project_templates.category_id` point at it. New databases start with Personal (id 2, the default), Study (3) and
-  Freelance (1, for clients): v18 renamed Client to Freelance and put it last, unless the user had changed them.
+  Freelance (1, for clients): v18 renamed Client to Freelance and put it last, unless the user had changed them;
+  v19 gave the three a short description where theirs was empty and the name still the default.
   Since v17 all categories are equal: any can be renamed, reordered (`sort_order`, `setCategoryOrder()`;
   `getCategories()` returns them in that order, which the Projects page pills and every picker use) or deleted,
   except the last one. `deleteCategory(id, moveTo)` first moves its projects and
