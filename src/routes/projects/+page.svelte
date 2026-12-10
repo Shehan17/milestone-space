@@ -215,27 +215,33 @@
       {#each visible as project (project.id)}
         {@const done = project.task_count - project.open_task_count}
         <!--
-          At rest a card shows only the name, category · client, progress and the due date (and the status when it
-          isn't Active), faintly tinted with the project's color (.project-card). Its buttons float over the top corner on
+          At rest a card shows only the name, category · client, progress and the due date, and On hold / Completed
+          in the top corner, faintly tinted with the project's color (.project-card). Its buttons float over the top corner on
           hover or keyboard focus, so they take no room.
           The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
         -->
         <article class="card-link project-card group" style:--tint={project.color}>
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
-          <div class="min-w-0">
-            <p class="flex min-w-0 items-center gap-1.5">
-              <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
-              {#if project.pinned_at}
-                <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
-              {/if}
-            </p>
-            <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
-            <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
-              <span class="truncate">{project.category_name ?? "Project"}</span>
-              {#if project.client_name}
-                <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
-              {/if}
-            </p>
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="flex min-w-0 items-center gap-1.5">
+                <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
+                {#if project.pinned_at}
+                  <span class="shrink-0 text-accent-text" title="Pinned to Today"><Icon name="pin" size={13} /></span>
+                {/if}
+              </p>
+              <!-- Category and client shorten separately, so a long category doesn't hide the client. -->
+              <p class="mt-0.5 flex min-w-0 gap-1.5 text-xs text-muted">
+                <span class="truncate">{project.category_name ?? "Project"}</span>
+                {#if project.client_name}
+                  <span aria-hidden="true">·</span><span class="truncate" title={project.client_name}>{project.client_name}</span>
+                {/if}
+              </p>
+            </div>
+            <!-- On hold / Completed in the top corner, where it's seen first (Active is the normal case: nothing). -->
+            {#if project.status !== "active"}
+              <span class="mt-0.5 shrink-0"><StatusBadge status={project.status} /></span>
+            {/if}
           </div>
 
           <div
@@ -270,10 +276,7 @@
               <span class="truncate text-muted tabular-nums">
                 {project.task_count > 0 ? `${done} of ${project.task_count} done` : "No tasks yet"}
               </span>
-              <span class="flex shrink-0 items-center gap-2">
-                {#if project.status !== "active"}<StatusBadge status={project.status} />{/if}
-                <DeadlineLabel date={project.deadline} done={project.status === "completed"} />
-              </span>
+              <span class="shrink-0"><DeadlineLabel date={project.deadline} done={project.status === "completed"} /></span>
             </div>
           </div>
         </article>
