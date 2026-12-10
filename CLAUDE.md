@@ -263,7 +263,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   main action; the header's other buttons take its height, `h-10.5`), `.icon-btn(-danger)`, `.input(-sm)`, `.card`,
   `.card-header` (every card's title bar), `.card-title`, `.card-link` (a card that is one link: lifts on hover),
   `.card-danger` / `.card-accent` (tinted cards: Needs attention, Getting started), `.project-card` (the Projects
-  page's cards: an even tint of the project's color, set as `--tint`, like a colored note card), `.count`,
+  page's cards: a faint even tint of the project's color, set as `--tint`; lighter than a colored note card), `.count`,
   `.list-row`, `.reveal` (buttons that fade in while their `group` row or card is hovered or holds the focus; Tab
   still reaches them), `.toolbar` (filters above a list: every control 36px), `.add-bar` (Inbox and General
   tasks' one-line add form), `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),

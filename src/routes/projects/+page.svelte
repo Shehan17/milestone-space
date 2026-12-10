@@ -217,14 +217,14 @@
         {@const done = project.task_count - project.open_task_count}
         <!--
           At rest a card shows only the name, category · client, progress and the due date (and the status when it
-          isn't Active), tinted with the project's color like a note card (.project-card). Its buttons float over the top corner on
+          isn't Active), faintly tinted with the project's color (.project-card). Its buttons float over the top corner on
           hover or keyboard focus, so they take no room.
           The link covers the whole card; the buttons sit above it. Not .card: its clipping would hide the focus ring.
         -->
         <article class="card-link project-card group" style:--tint={project.color}>
           <a href="/projects/{project.id}" class="absolute inset-0 rounded-card" aria-label={project.name}></a>
           <div class="flex items-center gap-3.5">
-            <ProjectAvatar name={project.name} color={project.color} size={44} tint={28} />
+            <ProjectAvatar name={project.name} color={project.color} size={44} />
             <div class="min-w-0 flex-1">
               <p class="flex min-w-0 items-center gap-1.5">
                 <span class="truncate text-base font-semibold text-strong" title={project.name}>{project.name}</span>
