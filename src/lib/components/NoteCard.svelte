@@ -44,7 +44,7 @@
   }
 
   /** Shown on hover or keyboard focus only. */
-  const onHover = "opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-within:opacity-100";
+  const onHover = "transition-control opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 focus-within:opacity-100";
 
   /** Long notes stop at a fixed height and fade out; open the note to read the rest. */
   let clipped = $state(false);

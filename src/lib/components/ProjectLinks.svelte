@@ -106,7 +106,7 @@
         <p class="truncate text-sm text-fg group-hover:text-accent-text-strong">{link.title}</p>
         <p class="truncate text-xs text-faint">{link.url}</p>
       </button>
-      <div class="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+      <div class="reveal flex shrink-0 gap-0.5">
         <button type="button" class="icon-btn disabled:invisible" aria-label="Move up" disabled={i === 0} onclick={() => move(link, -1)}>
           <Icon name="up" size={14} />
         </button>

@@ -6,6 +6,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
+  import { slide } from "svelte/transition";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -133,19 +134,15 @@
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">
-  <form
-    class="flex gap-2.5 rounded-item border border-line-strong bg-surface p-2 transition-colors duration-150 focus-within:border-accent"
-    onsubmit={add}
-  >
+  <form class="add-bar" onsubmit={add}>
     <input
       bind:this={newInput}
       bind:value={newText}
-      class="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm text-strong outline-none placeholder:text-faint"
       placeholder="Add a task and press Enter"
       aria-label="New general task"
       title="N"
     />
-    <button type="submit" class="btn btn-primary h-10 shrink-0 px-4.5 text-sm" disabled={!newText.trim()}>Add</button>
+    <button type="submit" class="btn btn-primary btn-lg shrink-0" disabled={!newText.trim()}>Add</button>
   </form>
 
   <div class="card divide-y divide-line">
@@ -161,6 +158,7 @@
           icon="shapes"
           message={done.length > 0 ? "All done" : "Nothing here yet"}
           hint="Small things like updating Windows, installing an app or checking a bill."
+          action={{ label: "Add a task", icon: "plus", onclick: () => newInput?.focus() }}
         />
       {/each}
     {/if}
@@ -170,14 +168,15 @@
     <section class="card">
       <button
         type="button"
-        class="flex w-full cursor-pointer items-center gap-2 px-5 py-3.5 text-left text-sm font-semibold text-muted transition-colors duration-150 hover:text-strong"
+        class="flex min-h-14 w-full cursor-pointer items-center gap-2 px-5 py-3 text-left text-base font-semibold text-muted transition-colors duration-150 hover:text-strong"
         aria-expanded={showDone}
         onclick={() => (showDone = !showDone)}
       >
-        <Icon name={showDone ? "up" : "down"} size={16} />Done <span class="count">{done.length}</span>
+        <span class="transition-transform duration-150 ease-ui {showDone ? '' : '-rotate-90'}"><Icon name="down" size={16} /></span>
+        Done <span class="count">{done.length}</span>
       </button>
       {#if showDone}
-        <div class="divide-y divide-line border-t border-line">
+        <div class="divide-y divide-line border-t border-line" transition:slide={{ duration: ms() }}>
           {#each done as task (task.id)}
             <div animate:flip={{ duration: ms() }}>
               <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} />

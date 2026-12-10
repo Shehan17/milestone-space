@@ -130,21 +130,27 @@
 <div class="page page-narrow space-y-4 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <FilterPills options={tabs} value={tab} onchange={setTab} label="Show" />
-    {#if people.length > 5}
-      <input class="input w-full sm:w-60" type="search" bind:value={search} placeholder="Search name, email or phone" aria-label="Search your Network" />
-    {/if}
+    <input class="input h-9 w-full py-0 sm:w-60" type="search" bind:value={search} placeholder="Search name, email or phone" aria-label="Search your Network" />
   </div>
 
   <div class="card divide-y divide-line">
     {#if !loaded}
-      <Skeleton />
+      <Skeleton variant="person" />
     {:else}
       {#each shown as person (person.id)}
-        <div class="group list-row py-3.5">
+        <!-- The whole row opens the person (the name's link stretches over it); the buttons sit above it. -->
+        <div
+          class="group relative list-row py-3.5 has-[[data-row-link]:focus-visible]:bg-hover has-[[data-row-link]:focus-visible]:shadow-[inset_2px_0_0_var(--accent)]"
+        >
           <span class="grid size-9.5 shrink-0 place-items-center rounded-full bg-selected font-semibold text-fg" aria-hidden="true">
             {person.name.trim().charAt(0).toUpperCase() || "?"}
           </span>
-          <a href="/network/{person.id}" class="min-w-0 flex-1 text-left" title="Open {person.name}: tasks, projects and notes">
+          <a
+            href="/network/{person.id}"
+            class="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0"
+            title="Open {person.name}: tasks, projects and notes"
+            data-row-link
+          >
             <p class="flex items-center gap-2 font-medium text-strong">
               <span class="truncate">{person.name}</span>
               {#if tab === "all"}<RoleBadge role={person.role} />{/if}
@@ -153,7 +159,7 @@
               {[person.email, person.phone].filter(Boolean).join(" · ") || "No email or phone"}
             </p>
           </a>
-          <div class="hidden shrink-0 text-right text-xs text-muted tabular-nums sm:block">
+          <div class="relative hidden shrink-0 text-right text-xs text-muted tabular-nums sm:block">
             {#if person.role === "client" || person.project_count > 0}
               <a
                 href="/projects?client={person.id}"
@@ -169,7 +175,7 @@
           {#if person.email}
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn relative"
               aria-label="Email {person.name}"
               title="Email {person.email}"
               onclick={() => email(person.email)}
@@ -179,7 +185,7 @@
           {:else}
             <span class="size-7 shrink-0" aria-hidden="true"></span>
           {/if}
-          <div class="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <div class="reveal relative flex shrink-0 gap-0.5">
             <button type="button" class="icon-btn" aria-label="Edit {person.name}" title="Edit" onclick={() => openEdit(person)}>
               <Icon name="edit" size={16} />
             </button>

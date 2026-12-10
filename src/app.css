@@ -475,6 +475,13 @@
   .reveal {
     @apply transition-control opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100;
   }
+  /* A one-line form above a list (Inbox, General tasks): a field and its Add button (.btn-lg) in one framed bar. */
+  .add-bar {
+    @apply transition-control flex gap-2.5 rounded-item border border-line-strong bg-surface p-2 shadow-card focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25;
+    & > input {
+      @apply h-10.5 min-w-0 flex-1 bg-transparent px-2.5 text-sm text-strong outline-none placeholder:text-faint;
+    }
+  }
   /* A row of filters and views above a list: every control in it is 36px tall. */
   .toolbar {
     @apply flex flex-wrap items-center gap-2;

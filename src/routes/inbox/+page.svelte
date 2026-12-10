@@ -94,19 +94,15 @@
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">
-  <form
-    class="flex gap-2.5 rounded-item border border-line-strong bg-surface p-2 transition-colors duration-150 focus-within:border-accent"
-    onsubmit={add}
-  >
+  <form class="add-bar" onsubmit={add}>
     <input
       bind:this={newInput}
       bind:value={newText}
-      class="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm text-strong outline-none placeholder:text-faint"
       placeholder="Write an idea or task and press Enter"
       aria-label="New inbox item"
       title="N"
     />
-    <button type="submit" class="btn btn-primary h-10 shrink-0 px-4.5 text-sm" disabled={!newText.trim()}>Add</button>
+    <button type="submit" class="btn btn-primary btn-lg shrink-0" disabled={!newText.trim()}>Add</button>
   </form>
 
   <div class="card divide-y divide-line">
@@ -119,29 +115,33 @@
             <p class="text-sm break-words text-strong">{item.text}</p>
             <p class="text-xs text-faint" title={item.created_at}>{timeAgo(item.created_at)}</p>
           </div>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm shrink-0"
-            onclick={() => openConvert(item)}
-            title="Turn it into a task, in a project or in General tasks"
-          >
-            Make task
-          </button>
-          <button
-            type="button"
-            class="icon-btn icon-btn-danger size-8.5"
-            aria-label="Delete {item.text}"
-            title="Delete"
-            onclick={() => remove(item)}
-          >
-            <Icon name="trash" size={16} />
-          </button>
+          <!-- Shown on hover; Tab reaches them too. -->
+          <div class="reveal flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              onclick={() => openConvert(item)}
+              title="Turn it into a task, in a project or in General tasks"
+            >
+              Make task
+            </button>
+            <button
+              type="button"
+              class="icon-btn icon-btn-danger size-8"
+              aria-label="Delete {item.text}"
+              title="Delete"
+              onclick={() => remove(item)}
+            >
+              <Icon name="trash" size={15} />
+            </button>
+          </div>
         </div>
       {:else}
         <EmptyState
           icon="inbox"
           message="Inbox is clear"
           hint="Everything has been sorted. Press {quickCaptureKeys()} anywhere, even with the app hidden, to capture an idea; it lands here."
+          action={{ label: "Write an idea", icon: "plus", onclick: () => newInput?.focus() }}
         />
       {/each}
     {/if}

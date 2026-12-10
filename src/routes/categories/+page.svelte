@@ -186,7 +186,7 @@
           >
             {plural(category.project_count, "project")}
           </a>
-          <div class="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 focus-within:opacity-100">
+          <div class="reveal flex shrink-0 gap-0.5">
             <button
               type="button"
               class="icon-btn"

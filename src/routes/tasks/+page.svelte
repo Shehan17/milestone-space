@@ -220,9 +220,9 @@
 <div class="page space-y-4.5 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <FilterPills options={statusTabs} bind:value={statusFilter} label="Filter by status" />
-    <div class="flex items-center gap-2">
+    <div class="toolbar">
       {#if filtered}
-        <button type="button" class="btn btn-ghost btn-sm" onclick={clearFilters}><Icon name="x" size={14} />Clear filters</button>
+        <button type="button" class="btn btn-ghost" onclick={clearFilters}><Icon name="x" size={15} />Clear filters</button>
       {/if}
       <select class="input input-sm w-48" bind:value={projectFilter} aria-label="Filter by project">
         <option value="all">All projects</option>
@@ -235,22 +235,30 @@
   </div>
 
   {#if !loaded}
-    <div class="card"><Skeleton rows={4} /></div>
+    <!-- Two project groups, the way the page will look. -->
+    {#each [3, 2] as rows, i (i)}
+      <div class="card">
+        <div class="card-header justify-start" aria-hidden="true">
+          <span class="skeleton size-2.5 rounded-inset"></span><span class="skeleton h-3 w-32"></span>
+        </div>
+        <Skeleton {rows} />
+      </div>
+    {/each}
   {:else}
     {#each groups as group (group.key)}
       <section class="card" aria-label={group.name}>
-        <div class="flex items-center gap-2.5 px-5 py-3.5">
-          <ProjectDot color={group.color} size={10} />
-          <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-strong">
+        <div class="card-header">
+          <h2 class="card-title">
+            <ProjectDot color={group.color} size={10} />
             {#if group.href}
-              <a href={group.href} class="hover:text-accent-text-strong">{group.name}</a>
+              <a href={group.href} class="truncate transition-colors duration-150 hover:text-accent-text-strong">{group.name}</a>
             {:else}
-              {group.name}
+              <span class="truncate">{group.name}</span>
             {/if}
+            <span class="count">{group.tasks.length}</span>
           </h2>
-          <span class="text-xs text-faint tabular-nums">{group.tasks.length}</span>
         </div>
-        <div class="divide-y divide-line border-t border-line">
+        <div class="divide-y divide-line">
           {#each group.tasks as task (task.id)}
             <div animate:flip={{ duration: ms() }}>
               <!-- No stash for General tasks: a stash belongs to a project. -->

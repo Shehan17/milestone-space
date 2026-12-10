@@ -223,10 +223,10 @@
       </p>
     {/snippet}
     {#snippet actions()}
-      <button type="button" class="btn btn-secondary" title="Edit (E)" onclick={openEditPerson}>
+      <button type="button" class="btn btn-secondary h-10.5" title="Edit (E)" onclick={openEditPerson}>
         <Icon name="edit" size={15} />Edit
       </button>
-      <button type="button" class="btn btn-primary btn-lg h-10" title="New task with {person!.name} (N)" onclick={openNewTask}>
+      <button type="button" class="btn btn-primary btn-lg" title="New task with {person!.name} (N)" onclick={openNewTask}>
         <Icon name="plus" size={18} />New task
       </button>
     {/snippet}
@@ -332,7 +332,18 @@
     </div>
   </div>
 {:else}
-  <div class="page pt-24 pb-12"><div class="card"><Skeleton /></div></div>
+  <!-- Loading: the header and the task list, where they will be. -->
+  <div class="page pt-6 pb-12" aria-busy="true" aria-label="Loading">
+    <span class="skeleton block h-3 w-20"></span>
+    <div class="mt-5 flex items-center gap-3.5">
+      <span class="skeleton size-11 shrink-0"></span>
+      <span class="flex-1 space-y-3">
+        <span class="skeleton block h-5 w-1/3"></span>
+        <span class="skeleton block h-2.5 w-1/4"></span>
+      </span>
+    </div>
+    <div class="card mt-8"><Skeleton /></div>
+  </div>
 {/if}
 
 <Modal
