@@ -192,8 +192,8 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
       <FilterPills options={typeTabs} value={typeFilter} onchange={setTypeFilter} label="Project category" />
-      <a href="/categories" class="btn btn-ghost" title="Rename, reorder or add categories (G then K)">
-        <Icon name="edit" size={15} />Edit categories
+      <a href="/categories" class="icon-btn size-9" aria-label="Edit categories" title="Rename, reorder or add categories (G then K)">
+        <Icon name="edit" size={15} />
       </a>
       {#if filterClient}
         <span class="pill pill-on pr-1.5">

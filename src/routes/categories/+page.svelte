@@ -245,9 +245,6 @@
       {/each}
     {/if}
   </div>
-  {#if loaded && categories.length > 1}
-    <p class="mt-3 px-1 text-xs text-faint">Tip: focus a row and press Alt+↑ / Alt+↓ to move it, Enter to edit.</p>
-  {/if}
 </div>
 
 <Modal
