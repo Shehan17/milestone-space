@@ -68,7 +68,7 @@ fn toggle_quick_capture(app: &AppHandle) {
     }
     let built = WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick".into()))
         .title("Quick capture")
-        .inner_size(680.0, 168.0)
+        .inner_size(680.0, 160.0)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)

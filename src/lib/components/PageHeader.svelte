@@ -19,7 +19,7 @@
     /** A "‹ Projects" link above the title. */
     back?: { href: string; label: string };
     actions?: Snippet;
-    /** Single-column pages (Inbox, Clients): the narrower page width. */
+    /** Single-column pages (Inbox, Network): the narrower page width. */
     narrow?: boolean;
     /** A smaller title and eyebrow (Today's greeting). */
     small?: boolean;

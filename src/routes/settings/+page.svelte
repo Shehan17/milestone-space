@@ -6,6 +6,7 @@
   import { replaceState } from "$app/navigation";
   import { page } from "$app/state";
   import Icon, { type IconName } from "$lib/components/Icon.svelte";
+  import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import ShortcutList from "$lib/components/ShortcutList.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
@@ -21,6 +22,7 @@
   import { inQuietHours, sendTestNotification } from "$lib/notifications";
   import {
     START_PAGES,
+    resetSettings,
     saveSettings,
     setWidgetOnTop,
     setWidgetShown,
@@ -65,6 +67,19 @@
     categories = await getCategories();
     settings.default_category_id = validCategoryId(settings.default_category_id, categories);
   });
+
+  // Reset all settings (not the data): asks first, then offers Undo.
+  let resetOpen = $state(false);
+
+  async function confirmReset() {
+    resetOpen = false;
+    const undo = await resetSettings();
+    currentTheme = getTheme();
+    toast.undo("Settings reset to their defaults", async () => {
+      await undo();
+      currentTheme = getTheme();
+    });
+  }
 
   async function toggleAutostart() {
     try {
@@ -156,7 +171,7 @@
   type SectionId = "general" | "appearance" | "datetime" | "notifications" | "shortcuts" | "projects" | "templates" | "data" | "about";
 
   const SECTIONS: { id: SectionId; label: string; icon: IconName; description: string }[] = [
-    { id: "general", label: "General", icon: "settings", description: "Your name, the start page, and how MilestoneSpace starts and closes." },
+    { id: "general", label: "General", icon: "settings", description: "Your name, the start page, how MilestoneSpace starts and closes, and resetting all settings." },
     { id: "appearance", label: "Appearance", icon: "palette", description: "Theme, accent color, text size, spacing, the done toggle and page descriptions." },
     { id: "datetime", label: "Date and time", icon: "calendar", description: "How dates and times are shown, the title bar clock, and when the week starts." },
     {
@@ -366,6 +381,15 @@
             />
           </SettingRow>
         </SettingsCard>
+
+        <SettingsCard title="Reset">
+          <SettingRow
+            label="Reset all settings"
+            description="Every setting and the theme go back to how they were at first start. Your projects, tasks and other data aren't touched."
+          >
+            <button type="button" class="btn btn-secondary btn-sm" onclick={() => (resetOpen = true)}>Reset settings…</button>
+          </SettingRow>
+        </SettingsCard>
       {:else if section === "appearance"}
         <SettingsCard title="Theme" description="Saved on this computer.">
           <div class="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 p-5">
@@ -424,6 +448,12 @@
           </SettingRow>
           <SettingRow label="Page descriptions" description="The line under each page title, including the summary on the Today page." toggle>
             <input type="checkbox" class="switch" bind:checked={settings.page_descriptions} />
+          </SettingRow>
+          <SettingRow label="New button in the sidebar" description="Adds a task, idea or project. N does the same on any page, with or without it." toggle>
+            <input type="checkbox" class="switch" bind:checked={settings.sidebar_new_button} />
+          </SettingRow>
+          <SettingRow label="Quick capture tip in the sidebar" description="The “Capture from anywhere” card with the shortcut. Its × hides it too." toggle>
+            <input type="checkbox" class="switch" bind:checked={settings.sidebar_capture_tip} />
           </SettingRow>
         </SettingsCard>
       {:else if section === "datetime"}
@@ -518,7 +548,7 @@
         </SettingsCard>
       {:else if section === "projects"}
         <SettingsCard>
-          <SettingRow label="Default category" description="For new projects. Manage them on the Categories page.">
+          <SettingRow label="Default category" description="For new projects. Or use Make default on the Categories page.">
             <select class="input" bind:value={settings.default_category_id} aria-label="Default category">
               {#each categoryOptions as option (option.value)}
                 <option value={option.value}>{option.label}</option>
@@ -566,3 +596,14 @@
   </div>
 </div>
 
+<Modal open={resetOpen} title="Reset all settings?" submitLabel="Reset settings" danger onclose={() => (resetOpen = false)} onsubmit={confirmReset}>
+  <p class="text-sm text-fg">
+    Every setting goes back to its default: the theme and appearance, your name and start page, date and time formats,
+    notifications, the quick capture keys, the Today widget, the sidebar, defaults for new projects and tasks, and
+    backups (schedule, folder, how many to keep).
+  </p>
+  <p class="text-xs text-faint">
+    Your projects, tasks, notes, Network and existing backups stay as they are, and so does Start with Windows. You can
+    undo this right after.
+  </p>
+</Modal>

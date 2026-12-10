@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import CategoryIcon from "$lib/components/CategoryIcon.svelte";
   import DeadlineLabel from "$lib/components/DeadlineLabel.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Field from "$lib/components/Field.svelte";
@@ -48,10 +49,24 @@
   let categories = $state<Category[]>([]);
   let templates = $state<ProjectTemplate[]>([]);
   let loaded = $state(false);
-  let typeFilter = $state<number | "all">("all");
   let statusFilter = $state<ProjectStatus | "all">("all");
 
-  // /projects?client=3 (from the Clients page) shows one client's projects.
+  // /projects?category=2 (a category pill, or a category's project count on the Categories page) shows one category.
+  let categoryParam = $derived(Number(page.url.searchParams.get("category")) || null);
+  let typeFilter = $derived<number | "all">(
+    categoryParam !== null && categories.some((c) => c.id === categoryParam) ? categoryParam : "all"
+  );
+
+  /** Changes the category filter in the URL, keeping ?client=. */
+  function setTypeFilter(next: number | "all") {
+    const params = new URLSearchParams(page.url.searchParams);
+    if (next === "all") params.delete("category");
+    else params.set("category", String(next));
+    const query = params.toString();
+    goto(query ? `/projects?${query}` : "/projects", { replaceState: true, keepFocus: true, noScroll: true });
+  }
+
+  // /projects?client=3 (from the Network page) shows one client's projects.
   let clientFilter = $derived(Number(page.url.searchParams.get("client")) || null);
   let filterClient = $derived(clients.find((c) => c.id === clientFilter) ?? null);
 
@@ -68,7 +83,7 @@
 
   let typeTabs = $derived([
     { value: "all" as const, label: "All", count: listed.length },
-    ...categories.map((c) => ({ value: c.id, label: c.name, count: listed.filter((p) => p.category_id === c.id).length })),
+    ...categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon, count: listed.filter((p) => p.category_id === c.id).length })),
   ]);
 
   // Status counts follow the selected type.
@@ -84,18 +99,16 @@
   let filtered = $derived(typeFilter !== "all" || statusFilter !== "all" || clientFilter !== null);
 
   function clearFilters() {
-    typeFilter = "all";
     statusFilter = "all";
-    if (clientFilter !== null) goto("/projects", { replaceState: true, keepFocus: true, noScroll: true });
+    if (typeFilter !== "all" || clientFilter !== null) goto("/projects", { replaceState: true, keepFocus: true, noScroll: true });
   }
 
   async function load() {
-    const [p, c, cats, t] = await Promise.all([getProjects(), getClients(), getCategories(), getProjectTemplates()]);
+    const [p, c, cats, t] = await Promise.all([getProjects(), getClients("client"), getCategories(), getProjectTemplates()]);
     projects = p;
     clients = c;
     categories = cats;
     templates = t;
-    if (typeFilter !== "all" && !cats.some((cat) => cat.id === typeFilter)) typeFilter = "all";
     loaded = true;
   }
 
@@ -129,7 +142,7 @@
     // Start with the category and client that are being viewed.
     if (typeFilter !== "all") draft.category_id = typeFilter;
     if (filterClient) {
-      draft.category_id = categories.find((c) => c.key === "client")?.id ?? draft.category_id;
+      draft.category_id = (isClientCategory(draft.category_id, categories) ? draft.category_id : categories.find((c) => c.for_clients)?.id) ?? draft.category_id;
       draft.client_id = filterClient.id;
     } else if (isClientCategory(draft.category_id, categories)) {
       draft.client_id = clients[0]?.id ?? null;
@@ -176,7 +189,10 @@
 <div class="page space-y-4.5 pt-5 pb-12">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
-      <FilterPills options={typeTabs} bind:value={typeFilter} label="Project category" />
+      <FilterPills options={typeTabs} value={typeFilter} onchange={setTypeFilter} label="Project category" />
+      <a href="/categories" class="inline-flex items-center gap-1.5 text-xs text-muted transition-colors duration-150 hover:text-strong" title="Rename, reorder or add categories (G then K)">
+        <Icon name="edit" size={13} />Edit categories
+      </a>
       {#if filterClient}
         <span class="pill pill-on pr-1.5">
           <Icon name="clients" size={14} />{filterClient.name}
@@ -209,8 +225,9 @@
             <ProjectAvatar name={project.name} color={project.color} />
             <div class="min-w-0 flex-1">
               <p class="truncate font-semibold text-strong">{project.name}</p>
-              <p class="truncate text-xs text-faint">
-                {project.category_name ?? "Project"}{#if project.client_name}&nbsp;· {project.client_name}{/if}
+              <p class="flex min-w-0 items-center gap-1.5 text-xs text-faint">
+                <CategoryIcon icon={project.category_icon} size={12} />
+                <span class="truncate">{project.category_name ?? "Project"}{#if project.client_name}&nbsp;· {project.client_name}{/if}</span>
               </p>
             </div>
             <div class="relative flex shrink-0 items-center gap-0.5">
@@ -285,5 +302,5 @@
       </select>
     </Field>
   {/if}
-  <ProjectForm bind:values={draft} bind:clients {categories} />
+  <ProjectForm bind:values={draft} bind:clients bind:categories />
 </Modal>

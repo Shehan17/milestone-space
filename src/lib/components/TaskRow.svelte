@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import PriorityBadge from "./PriorityBadge.svelte";
   import ProjectDot from "./ProjectDot.svelte";
+  import TaskPeople from "./TaskPeople.svelte";
   import { settings } from "$lib/settings.svelte";
   import { plainKey } from "$lib/shortcuts.svelte";
 
@@ -138,12 +139,7 @@
         {/if}
         {#if task.mentions.length > 0}
           {#if showProject || milestoneTitle}<span aria-hidden="true">·</span>{/if}
-          <span
-            class="inline-flex min-w-0 items-center gap-1"
-            title="Mentioned: {task.mentions.map((m) => m.name).join(', ')}"
-          >
-            <Icon name="clients" size={12} /><span class="truncate">{task.mentions.length}</span>
-          </span>
+          <TaskPeople mentions={task.mentions} />
         {/if}
       </p>
     {/if}

@@ -1,7 +1,7 @@
 <!--
-  Misc: small everyday jobs that don't belong to a project (update Windows, check a bill). They are
+  General tasks (code: Misc): small everyday jobs that don't belong to a project (update Windows, check a bill). They are
   tasks with no project, so the sun puts them on today's plan like any other task. A Misc task is
-  just a title, a priority, an optional due date and mentions (no milestone or status) and doesn't show in All tasks.
+  just a title, a priority, an optional due date and mentions (no milestone or status). All tasks lists them too, last.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -20,7 +20,7 @@
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
   import { toast } from "$lib/toast.svelte";
-  import type { Milestone, Priority, Project, Task, TaskInput } from "$lib/types";
+  import { MISC_PAGE, type Milestone, type Priority, type Project, type Task, type TaskInput } from "$lib/types";
 
   let tasks = $state<Task[]>([]);
   let projects = $state<Project[]>([]);
@@ -128,7 +128,7 @@
 
 <PageHeader
   narrow
-  title="Misc"
+  title={MISC_PAGE}
   subtitle="Small everyday jobs that don't need a project. Use the sun to add one to today's plan."
 />
 
@@ -142,7 +142,7 @@
       bind:value={newText}
       class="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-sm text-strong outline-none placeholder:text-faint"
       placeholder="Add a task and press Enter"
-      aria-label="New Misc task"
+      aria-label="New general task"
       title="N"
     />
     <button type="submit" class="btn btn-primary h-10 shrink-0 px-4.5 text-sm" disabled={!newText.trim()}>Add</button>

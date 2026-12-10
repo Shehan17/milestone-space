@@ -524,7 +524,7 @@
             <EmptyState
               icon="projects"
               message="Welcome to MilestoneSpace"
-              hint="Create your first project, or add a Misc task and start today's plan."
+              hint="Create your first project, or add a general task and start today's plan."
               action={{ label: "New project", icon: "plus", primary: true, onclick: () => goto("/projects?new=1") }}
             />
           </div>
@@ -651,7 +651,7 @@
 <Modal
   open={addOpen}
   title="Add to Today"
-  description={addMode === "pick" ? "Open tasks from your active projects and Misc." : "A new task, straight onto today's plan."}
+  description={addMode === "pick" ? "Open tasks from your active projects and General tasks." : "A new task, straight onto today's plan."}
   size="lg"
   submitLabel={addMode === "new" ? "Add task" : selected.size > 0 ? `Add ${selected.size} to Today` : "Done"}
   onclose={() => (addOpen = false)}

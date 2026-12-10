@@ -256,7 +256,7 @@
   .page {
     @apply mx-auto w-full max-w-[70rem] px-5 lg:px-10;
   }
-  /* Single-column pages (Inbox, Clients). */
+  /* Single-column pages (Inbox, Network). */
   .page-narrow {
     @apply max-w-[51.25rem];
   }
@@ -303,6 +303,62 @@
   }
   .input-sm {
     @apply px-2.5 py-1.5 text-xs;
+  }
+  /*
+   * A floating list of choices, the same for every dropdown: the select menus below and PeoplePicker's
+   * suggestions. menu-item-active is the item under the mouse or reached with ↑ / ↓.
+   */
+  .menu {
+    @apply rounded-item border border-line-strong bg-raised p-1 text-fg;
+    box-shadow: var(--overlay-shadow);
+  }
+  .menu-item {
+    @apply flex w-full cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-sm text-fg;
+  }
+  .menu-item-active {
+    @apply bg-hover text-strong;
+  }
+  /*
+   * Selects draw the app's chevron and open a .menu-style list instead of Windows' own (customizable select,
+   * Chromium 135+, which WebView2 has). An engine without it keeps the native control.
+   */
+  @supports (appearance: base-select) {
+    select.input,
+    select.input::picker(select) {
+      appearance: base-select;
+    }
+    select.input {
+      @apply flex cursor-pointer items-center gap-2;
+    }
+    select.input::picker-icon {
+      content: "";
+      @apply ms-auto size-4 shrink-0 bg-muted transition-transform duration-150;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+        center / contain no-repeat;
+    }
+    select.input-sm::picker-icon {
+      @apply size-3.5;
+    }
+    select.input:open::picker-icon {
+      @apply rotate-180;
+    }
+    select.input::picker(select) {
+      @apply my-1 max-h-72 rounded-item border border-line-strong bg-raised p-1 text-fg;
+      box-shadow: var(--overlay-shadow);
+    }
+    select.input option {
+      @apply cursor-pointer gap-2 rounded-control px-2.5 py-1.5;
+    }
+    select.input option:hover,
+    select.input option:focus-visible {
+      @apply bg-hover text-strong outline-none;
+    }
+    select.input option:checked {
+      @apply font-semibold text-strong;
+    }
+    select.input option::checkmark {
+      @apply text-accent-text;
+    }
   }
   /* A field with an error (Field.svelte, after the first Save). */
   [data-show-error] .input {

@@ -14,6 +14,7 @@
   import PriorityBadge from "$lib/components/PriorityBadge.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
   import ProjectDetails from "$lib/components/ProjectDetails.svelte";
+  import CategoryIcon from "$lib/components/CategoryIcon.svelte";
   import ProjectAvatar from "$lib/components/ProjectAvatar.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
@@ -22,6 +23,7 @@
   import Tabs from "$lib/components/Tabs.svelte";
   import TaskBoard from "$lib/components/TaskBoard.svelte";
   import TaskForm, { emptyTask } from "$lib/components/TaskForm.svelte";
+  import TaskPeople from "$lib/components/TaskPeople.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
   import {
     addMilestone,
@@ -49,6 +51,7 @@
   } from "$lib/db";
   import { formatLongDate, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
+  import { peopleOnTasks } from "$lib/people";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { settings } from "$lib/settings.svelte";
   import { openFolder, openInVsCode } from "$lib/system";
@@ -76,6 +79,8 @@
   let tasks = $state<Task[]>([]);
   /** Tasks parked in this project's stash: shown only in the Stash section of the Tasks tab. */
   let stashed = $state<Task[]>([]);
+  /** Everyone on this project's tasks (not the stashed ones), most tasks first, for the header. */
+  let people = $derived(peopleOnTasks(tasks));
   let clients = $state<Client[]>([]);
   let categories = $state<Category[]>([]);
   let loaded = $state(false);
@@ -223,7 +228,7 @@
   async function openProjectEdit() {
     if (!project) return;
     // Only the edit form needs them, so they load here rather than on every reload.
-    [clients, categories] = await Promise.all([getClients(), getCategories()]);
+    [clients, categories] = await Promise.all([getClients("client"), getCategories()]);
     projectDraft = {
       category_id: validCategoryId(project.category_id, categories),
       client_id: project.client_id,
@@ -462,8 +467,11 @@
     {/snippet}
     {#snippet meta()}
       <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-ui text-muted">
-        <span class="truncate">
-          {project!.category_name ?? "Project"}{#if project!.client_name}&nbsp;· {project!.client_name}{/if}
+        <span class="flex min-w-0 items-center gap-1.5 truncate">
+          <CategoryIcon icon={project!.category_icon} size={14} />
+          {project!.category_name ?? "Project"}{#if project!.client_name && project!.client_id !== null}&nbsp;·
+            <a href="/network/{project!.client_id}" class="hover:text-strong hover:underline" title="Open {project!.client_name} in your Network">{project!.client_name}</a
+            >{/if}
         </span>
         <span aria-hidden="true">·</span>
         <span class={project!.status === "active" ? "text-accent-text" : ""}>{STATUS_LABELS[project!.status]}</span>
@@ -472,6 +480,11 @@
           <span class="inline-flex items-center gap-1" title="Project deadline">
             Due <DeadlineLabel date={project!.deadline} done={project!.status === "completed"} />
           </span>
+        {/if}
+        {#if people.length > 0}
+          <!-- The people on its tasks, so you see who's involved at a glance. -->
+          <span aria-hidden="true">·</span>
+          <span class="flex max-w-80 min-w-0"><TaskPeople mentions={people} /></span>
         {/if}
       </p>
     {/snippet}
@@ -848,8 +861,8 @@
                       </span>
                     {/if}
                     {#if task.mentions.length > 0}
-                      <span class="flex items-center gap-1 truncate text-xs text-faint" title="Mentioned: {task.mentions.map((m) => m.name).join(', ')}">
-                        <Icon name="clients" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(', ')}</span>
+                      <span class="flex items-center gap-1 truncate text-xs text-faint" title="People: {task.mentions.map((m) => m.name).join(', ')}">
+                        <Icon name="user" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(', ')}</span>
                       </span>
                     {/if}
                   </button>
@@ -911,7 +924,7 @@
   }}
   deleteLabel="Delete project"
 >
-  <ProjectForm bind:values={projectDraft} bind:clients {categories} />
+  <ProjectForm bind:values={projectDraft} bind:clients bind:categories />
 </Modal>
 
 <Modal

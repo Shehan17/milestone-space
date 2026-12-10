@@ -123,7 +123,7 @@
             type="button"
             class="btn btn-secondary btn-sm shrink-0"
             onclick={() => openConvert(item)}
-            title="Turn it into a task, in a project or in Misc"
+            title="Turn it into a task, in a project or in General tasks"
           >
             Make task
           </button>

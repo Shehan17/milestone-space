@@ -2,18 +2,21 @@
   The quick capture box: its own small window, opened from anywhere with the global shortcut
   (src-tauri/src/lib.rs). Enter saves and clears the field, so you can add more; "Added to …" shows in the
   bottom bar for a moment. Esc or clicking elsewhere hides it and keeps what was typed for next time. Like the New dialog,
-  ← / → pick what to add (Inbox, Today, a project task, Misc), ↑ / ↓ the task's project and Shift+↑ / ↓ its milestone.
-  Scrolling over the field does the same as ↑ / ↓ (Shift+scroll: the milestone).
+  ← / → pick what to add (Inbox, a project task, Today, General), ↑ / ↓ the task's project and Shift+↑ / ↓ its milestone.
+  Scrolling over the field does the same as ↑ / ↓ (Shift+scroll: the milestone). After General, ← / → also stop on
+  Open MilestoneSpace: then Enter opens the main window instead of saving. In a task, @name puts a person on it
+  (Tab completes the name; a new name joins your Team in the Network), see people.ts.
 -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import FilterPills from "$lib/components/FilterPills.svelte";
   import Icon, { type IconName } from "$lib/components/Icon.svelte";
   import ProjectDot from "$lib/components/ProjectDot.svelte";
   import { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
+  import { extractTags, tagCompleter, tagHint } from "$lib/people";
   import { todayString } from "$lib/dates";
-  import { addInboxItem, addTask, getMilestones, getProjects } from "$lib/db";
+  import { addInboxItem, addTask, getClients, getMilestones, getProjects } from "$lib/db";
   import { notifyInboxChanged } from "$lib/inbox.svelte";
   import {
     KIND_LABELS,
@@ -30,7 +33,7 @@
   } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { openInMain } from "$lib/system";
-  import { MISC_LABEL, type Milestone, type Project } from "$lib/types";
+  import { MISC_LABEL, type Client, type Milestone, type Project } from "$lib/types";
 
   const appWindow = getCurrentWindow();
 
@@ -41,8 +44,8 @@
   /** In ← / → order. A new project is made in the main window. */
   const KINDS: { value: CaptureKind; label: string; icon: IconName }[] = [
     { value: "idea", label: KIND_LABELS.idea, icon: "inbox" },
-    { value: "today", label: KIND_LABELS.today, icon: "sun" },
     { value: "task", label: KIND_LABELS.task, icon: "tasks" },
+    { value: "today", label: KIND_LABELS.today, icon: "sun" },
     { value: "misc", label: KIND_LABELS.misc, icon: "shapes" },
   ];
 
@@ -52,19 +55,46 @@
   let saving = false;
   let projects = $state<Project[]>([]);
   let milestones = $state<Milestone[]>([]);
+  /** For @name: your Network. */
+  let people = $state<Client[]>([]);
+  /** Where the caret is in the field, for the @name hint. */
+  let caret = $state(0);
+  const completer = tagCompleter();
   // What Enter adds, and the task's project (null: Misc) and milestone. Kept while the window is hidden.
   let kind = $state<CaptureKind>("idea");
   let projectId = $state<number | null>(null);
   let milestoneId = $state<number | null>(null);
   let loaded = false;
 
+  /** ← / → also stop on the Open MilestoneSpace button, after Misc. Picked, Enter opens the app (the kind stays as it was). */
+  let openPicked = $state(false);
+  type Stop = CaptureKind | "open";
+  const STOPS: Stop[] = [...KINDS.map((k) => k.value), "open"];
+  let stop = $derived<Stop>(openPicked ? "open" : kind);
+
   let projectIds = $derived(projectChoices(kind, projects));
   let project = $derived(projects.find((p) => p.id === projectId));
   // Open milestones only: a new task rarely belongs under a finished one.
   let projectMilestones = $derived(milestones.filter((m) => m.project_id === projectId && !m.is_done));
   let milestone = $derived(projectMilestones.find((m) => m.id === milestoneId));
+  /** The project choice shows (and ↑ / ↓ and the wheel change it); then the milestone too, for a project task. */
+  let showsProject = $derived(!openPicked && picksProject(kind));
+  let showsMilestone = $derived(showsProject && kind === "task" && projectMilestones.length > 0);
   let isTask = $derived(kind !== "idea");
-  let icon = $derived<IconName>(KINDS.find((k) => k.value === kind)?.icon ?? "inbox");
+  /** Typing an @name in a task: who Tab would pick, or a new contact. */
+  let hint = $derived(isTask && !openPicked ? tagHint(text, caret, people) : null);
+  let icon = $derived<IconName>(openPicked ? "external" : (KINDS.find((k) => k.value === kind)?.icon ?? "inbox"));
+  let fieldLabel = $derived(
+    openPicked
+      ? "Press Enter to open MilestoneSpace"
+      : kind === "idea"
+        ? "Idea or task for the Inbox"
+        : kind === "misc"
+          ? "General task"
+          : kind === "today"
+            ? "Task for today"
+            : "Project task"
+  );
   /** Where the last save went, shown in the bottom bar for CONFIRM_MS ("" when not shown). */
   let addedTo = $state("");
   let input = $state<HTMLInputElement>();
@@ -88,7 +118,8 @@
 
   // Fresh each time it's shown: projects and milestones may have changed since.
   async function loadData() {
-    const [allProjects, allMilestones] = await Promise.all([getProjects(), getMilestones()]);
+    const [allProjects, allMilestones, allPeople] = await Promise.all([getProjects(), getMilestones(), getClients()]);
+    people = allPeople;
     projects = allProjects.filter((p) => p.status !== "completed" && !isArchived(p));
     milestones = allMilestones.filter((m) => projects.some((p) => p.id === m.project_id));
     if (!loaded) projectId = defaultProjectId(projects);
@@ -121,6 +152,8 @@
       if (focused) {
         clearTimeout(confirmTimer);
         addedTo = "";
+        // Opens on what to add, never on Open MilestoneSpace.
+        openPicked = false;
         focusInput();
         await loadData();
       } else {
@@ -135,15 +168,30 @@
     };
   });
 
+  /** The main window takes the focus, so this box hides itself as usual (and keeps what was typed). */
+  function openApp() {
+    openPicked = false;
+    openInMain("/").catch((e) => (error = String(e)));
+  }
+
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    const title = text.trim();
-    if (!title || saving) return;
+    if (openPicked) {
+      openApp();
+      return;
+    }
+    if (!text.trim() || saving) return;
+    // A task's @names become its people.
+    const { title, mentions } = extractTags(text, people);
+    if (isTask && !title) {
+      error = "Add what the task is, as well as the names.";
+      return;
+    }
     saving = true;
     let to: string;
     try {
       if (kind === "today") {
-        await addTask(emptyTask(projectId, { title }), todayString());
+        await addTask(emptyTask(projectId, { title, mentions }), todayString());
         rememberProject(projectId);
         to = project ? `${project.name} and Today` : "Today";
       } else if (kind === "task") {
@@ -152,18 +200,24 @@
           return;
         }
         const milestone_id = projectMilestones.some((m) => m.id === milestoneId) ? milestoneId : null;
-        await addTask(emptyTask(project.id, { title, milestone_id }));
+        await addTask(emptyTask(project.id, { title, milestone_id, mentions }));
         rememberProject(project.id);
         to = project.name;
       } else if (kind === "misc") {
-        await addTask(emptyTask(null, { title }));
+        await addTask(emptyTask(null, { title, mentions }));
         to = MISC_LABEL;
       } else {
         await addInboxItem(text);
         rememberCapture();
         to = "Inbox";
       }
+      if (isTask && mentions.length > 0) {
+        to += ` with ${mentions.map((m) => m.name).join(", ")}`;
+        // New names are in the Network now.
+        if (mentions.some((m) => m.client_id === null)) people = await getClients();
+      }
       text = "";
+      caret = 0;
       error = "";
       addedTo = to;
       clearTimeout(confirmTimer);
@@ -175,6 +229,10 @@
     } finally {
       saving = false;
     }
+  }
+
+  function trackCaret() {
+    caret = input?.selectionStart ?? text.length;
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -189,6 +247,13 @@
     error = "";
     milestoneId = null;
     fitProject();
+  }
+
+  /** A pill, or Open MilestoneSpace (← / → only). */
+  function pick(next: Stop) {
+    openPicked = next === "open";
+    if (next === "open") error = "";
+    else setKind(next);
   }
 
   function changeProject(by: number) {
@@ -206,21 +271,32 @@
     input?.focus();
   }
 
-  // In the text field: ← / → what to add, ↑ / ↓ the project, Shift+↑ / ↓ its milestone.
+  // In the text field: ← / → what to add (or Open MilestoneSpace), ↑ / ↓ the project, Shift+↑ / ↓ its milestone,
+  // Tab the @name being typed.
   function oninputkeydown(event: KeyboardEvent) {
+    if (event.key === "Tab" && !event.shiftKey && isTask && !openPicked && input) {
+      const done = completer.complete(text, input.selectionStart ?? text.length, people);
+      if (done) {
+        event.preventDefault();
+        text = done.text;
+        caret = done.caret;
+        tick().then(() => input?.setSelectionRange(done.caret, done.caret));
+        return;
+      }
+    }
     const by = kindStep(event);
     if (by) {
-      setKind(stepIn(KINDS.map((k) => k.value), kind, by));
+      pick(stepIn(STOPS, stop, by));
       return;
     }
-    if (picksProject(kind) && projectIds.length > 0) {
+    if (showsProject && projectIds.length > 0) {
       const step = projectStep(event);
       if (step) {
         changeProject(step);
         return;
       }
     }
-    if (kind === "task" && projectMilestones.length > 0) {
+    if (showsMilestone) {
       const step = milestoneStep(event);
       if (step) changeMilestone(step);
     }
@@ -233,8 +309,8 @@
     const step = wheelStep(event);
     if (!step) return;
     if (event.shiftKey) {
-      if (kind === "task") changeMilestone(step);
-    } else if (picksProject(kind)) {
+      if (showsMilestone) changeMilestone(step);
+    } else if (showsProject) {
       changeProject(step);
     }
   }
@@ -244,26 +320,28 @@
 <svelte:window {onkeydown} onfocus={focusInput} />
 
 <form class="flex h-screen flex-col overflow-hidden border border-line-strong bg-raised" onsubmit={save}>
-  <div class="flex flex-1 flex-col justify-center gap-2.5 px-5">
+  <!-- The window (lib.rs) is sized to fit this: 12px above the pills, 20px below the field. -->
+  <div class="flex flex-1 flex-col justify-center gap-2.5 px-5 pt-3 pb-5">
     <div class="flex items-center gap-2">
       <div class="min-w-0 flex-1">
+        <!-- No pill is chosen while Open MilestoneSpace is. -->
         <FilterPills
           options={KINDS}
-          bind:value={kind}
+          value={stop}
           onchange={(next) => {
-            setKind(next);
+            pick(next);
             input?.focus();
           }}
           label="What to add"
         />
       </div>
-      <!-- The main window takes the focus, so this box hides itself as usual (and keeps what was typed). -->
+      <!-- Picked with ← / →, it looks like a chosen pill. -->
       <button
         type="button"
-        class="icon-btn size-8"
+        class="icon-btn size-8 {openPicked ? 'bg-accent/12 text-accent-text-strong ring-1 ring-accent hover:bg-accent/20 hover:text-accent-text-strong' : ''}"
         aria-label="Open MilestoneSpace"
         title="Open MilestoneSpace"
-        onclick={() => openInMain("/").catch((e) => (error = String(e)))}
+        onclick={openApp}
       >
         <Icon name="external" size={15} />
       </button>
@@ -275,13 +353,16 @@
         bind:this={input}
         bind:value={text}
         class="min-w-0 flex-1 bg-transparent text-lg text-strong outline-none placeholder:text-faint"
-        placeholder={isTask ? "Add a task…" : "Capture an idea or task…"}
-        aria-label={kind === "idea" ? "Idea or task for the Inbox" : kind === "misc" ? "Misc task" : kind === "today" ? "Task for today" : "Project task"}
+        placeholder={openPicked ? "Press Enter to open MilestoneSpace" : isTask ? "Add a task…" : "Capture an idea or task…"}
+        aria-label={fieldLabel}
         autocomplete="off"
         spellcheck="false"
         onkeydown={oninputkeydown}
+        oninput={trackCaret}
+        onkeyup={trackCaret}
+        onclick={trackCaret}
       />
-      {#if picksProject(kind)}
+      {#if showsProject}
         <!-- The milestone goes under the project, both as wide as the wider one. -->
         <div class="flex max-w-40 shrink-0 flex-col gap-1">
           {#if projectIds.length > 0}
@@ -302,7 +383,7 @@
           {:else}
             <span class="text-2xs text-faint">No active projects</span>
           {/if}
-          {#if kind === "task" && projectMilestones.length > 0}
+          {#if showsMilestone}
             <button
               type="button"
               class="chip flex items-center gap-1.5 text-2xs {milestoneId !== null ? 'chip-on' : ''}"
@@ -321,20 +402,35 @@
   <!-- The bottom bar: the same height whether it shows an error, "Added to …" or the keys. -->
   {#if error}
     <p class="flex h-8 items-center border-t border-line bg-chrome px-5 text-2xs text-danger" title={error}><span class="truncate">{error}</span></p>
+  {:else if hint}
+    <!-- Typing an @name: what Tab picks, or the new Team member it makes on Enter. -->
+    <p class="flex h-8 items-center gap-2 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-muted" aria-live="polite">
+      {#if hint.matches.length > 0}
+        <kbd class="kbd kbd-sm">Tab</kbd>
+        <span class="inline-flex min-w-0 items-center gap-1.5 text-strong"><Icon name="user" size={12} /><span class="truncate">{hint.matches[0].name}</span></span>
+        {#if hint.matches.length > 1}<span class="truncate text-faint">or {hint.matches.slice(1, 3).map((c) => c.name).join(", ")}</span>{/if}
+      {:else if hint.query.trim()}
+        <Icon name="plus" size={12} /><span class="truncate">New team member “{hint.query.trim()}”, saved with the task</span>
+      {:else}
+        <span class="truncate">Type a name to put someone on the task</span>
+      {/if}
+    </p>
   {:else if addedTo}
     <p class="flex h-8 items-center gap-1.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-success" role="status">
       <Icon name="check-circle" size={13} /><span class="truncate">Added to {addedTo}. Type the next one, or Esc to close.</span>
     </p>
   {:else}
     <p class="flex h-8 items-center gap-2.5 overflow-hidden border-t border-line bg-chrome px-5 text-2xs whitespace-nowrap text-faint">
-      <span class="inline-flex items-center gap-1.5"><kbd class="kbd kbd-sm">Enter</kbd> {isTask ? "add task" : "save to Inbox"}</span>
+      <span class="inline-flex items-center gap-1.5"
+        ><kbd class="kbd kbd-sm">Enter</kbd> {openPicked ? "open MilestoneSpace" : isTask ? "add task" : "save to Inbox"}</span
+      >
       <span>·</span>
       <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">←</kbd><kbd class="kbd kbd-sm">→</kbd></span> what</span>
-      {#if picksProject(kind)}
+      {#if showsProject}
         <span>·</span>
         <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">↑</kbd><kbd class="kbd kbd-sm">↓</kbd></span> project</span>
       {/if}
-      {#if kind === "task" && projectMilestones.length > 0}
+      {#if showsMilestone}
         <span>·</span>
         <span class="inline-flex items-center gap-1.5"
           ><kbd class="kbd kbd-sm">Shift</kbd>+<span class="inline-flex gap-0.5"><kbd class="kbd kbd-sm">↑</kbd><kbd class="kbd kbd-sm">↓</kbd></span> milestone</span

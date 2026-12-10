@@ -20,8 +20,9 @@
 <script lang="ts">
   import { PROJECT_STATUSES, STATUS_LABELS, isClientCategory, validCategoryId, type Category } from "$lib/types";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { addClient, getClients } from "$lib/db";
+  import { addCategory, addClient, getCategories, getClients } from "$lib/db";
   import { toast } from "$lib/toast.svelte";
+  import CategoryIcon from "./CategoryIcon.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import DateInput from "./DateInput.svelte";
   import Field from "./Field.svelte";
@@ -31,7 +32,7 @@
   let {
     values = $bindable(),
     clients = $bindable(),
-    categories,
+    categories = $bindable(),
   }: { values: ProjectInput; clients: { id: number; name: string }[]; categories: Category[] } = $props();
 
   const uid = $props.id();
@@ -39,7 +40,7 @@
   const statusOptions = PROJECT_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }));
 
   let selectedCategory = $derived(categories.find((c) => c.id === values.category_id) ?? null);
-  let isClient = $derived(selectedCategory?.key === "client");
+  let isClient = $derived(selectedCategory?.for_clients ?? false);
 
   // A saved default category may have been deleted since it was chosen.
   $effect(() => {
@@ -59,7 +60,7 @@
     if (typeof folder === "string") values.local_path = folder;
   }
 
-  // ----- A new client made right here, so a client project never needs a trip to the Clients page -----
+  // ----- A new client made right here, so a client project never needs a trip to the Network page -----
   let addingClient = $state(false); // with no clients yet, the name field shows anyway
   let newClient = $state("");
   let savingClient = $state(false);
@@ -69,12 +70,12 @@
     if (!name || savingClient) return;
     savingClient = true;
     try {
-      const id = await addClient({ name, email: "" });
-      clients = await getClients();
+      const id = await addClient({ name, role: "client", email: "", phone: "" });
+      clients = await getClients("client");
       values.client_id = id;
       newClient = "";
       addingClient = false;
-      toast.success(`Client “${name}” added`);
+      toast.success(`“${name}” added to your clients`);
     } finally {
       savingClient = false;
     }
@@ -87,26 +88,99 @@
       createClient();
     }
   }
+
+  // ----- A new category made right here (icon and "for clients" can be set later on the Categories page) -----
+  let addingCategory = $state(false);
+  let newCategory = $state("");
+  let savingCategory = $state(false);
+  let categoryTaken = $derived(categories.some((c) => c.name.trim().toLowerCase() === newCategory.trim().toLowerCase()));
+
+  async function createCategory() {
+    const name = newCategory.trim();
+    if (!name || categoryTaken || savingCategory) return;
+    savingCategory = true;
+    try {
+      const id = await addCategory({ name, description: "", icon: "folder", for_clients: false });
+      categories = await getCategories();
+      onCategoryChange(id);
+      newCategory = "";
+      addingCategory = false;
+      toast.success(`Category “${name}” added`);
+    } finally {
+      savingCategory = false;
+    }
+  }
+
+  function onNewCategoryKey(event: KeyboardEvent) {
+    // Enter adds the category instead of saving the whole project; Esc goes back to the list.
+    if (event.key === "Enter" && !event.ctrlKey) {
+      event.preventDefault();
+      createCategory();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      addingCategory = false;
+    }
+  }
 </script>
 
 <Field label="Name" error={values.name.trim() ? null : "Give the project a name"}>
   <input class="input" bind:value={values.name} required data-autofocus placeholder="e.g. Website redesign" />
 </Field>
 
-<!-- Category is a dropdown, so it grows with the categories added on the Categories page. -->
+<!-- Category is a dropdown in the user's order (Categories page); "New" adds one without leaving the form. -->
 <div class="flex flex-wrap gap-x-4 gap-y-4">
   <div class="min-w-48 flex-1">
-    <Field label="Category" for="{uid}-category" hint={selectedCategory?.description || undefined}>
-      <select
-        id="{uid}-category"
-        class="input"
-        value={values.category_id}
-        onchange={(event) => onCategoryChange(Number(event.currentTarget.value))}
-      >
-        {#each categories as category (category.id)}
-          <option value={category.id}>{category.name}</option>
-        {/each}
-      </select>
+    <Field
+      label="Category"
+      for="{uid}-category"
+      error={addingCategory && categoryTaken ? "A category with that name already exists" : null}
+      hint={addingCategory ? undefined : selectedCategory?.description || undefined}
+    >
+      {#if addingCategory}
+        <div class="flex gap-2">
+          <!-- svelte-ignore a11y_autofocus -- opened by the New button, typing goes straight in -->
+          <input
+            id="{uid}-category"
+            class="input"
+            placeholder="New category name"
+            maxlength="60"
+            bind:value={newCategory}
+            onkeydown={onNewCategoryKey}
+            autofocus
+          />
+          <button
+            type="button"
+            class="btn btn-secondary shrink-0"
+            disabled={!newCategory.trim() || categoryTaken || savingCategory}
+            onclick={createCategory}
+          >
+            Add
+          </button>
+          <button type="button" class="btn btn-ghost shrink-0" onclick={() => (addingCategory = false)}>Cancel</button>
+        </div>
+      {:else}
+        <div class="flex gap-2">
+          <div class="relative min-w-0 flex-1">
+            <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">
+              <CategoryIcon icon={selectedCategory?.icon} size={15} />
+            </span>
+            <select
+              id="{uid}-category"
+              class="input pl-9"
+              value={values.category_id}
+              onchange={(event) => onCategoryChange(Number(event.currentTarget.value))}
+            >
+              {#each categories as category (category.id)}
+                <option value={category.id}>{category.name}</option>
+              {/each}
+            </select>
+          </div>
+          <button type="button" class="btn btn-secondary shrink-0" title="Add a category" onclick={() => (addingCategory = true)}>
+            <Icon name="plus" size={14} />New
+          </button>
+        </div>
+      {/if}
     </Field>
     <a href="/categories" class="link mt-1 inline-block text-xs">Manage categories</a>
   </div>

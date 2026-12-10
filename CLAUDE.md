@@ -11,7 +11,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - `npm run check` — svelte-check (types + Svelte warnings). Must show 0 errors, 0 warnings.
 - `npm run build` — frontend production build; catches Tailwind `@apply` / routing problems.
 - `cargo check` in `src-tauri/` — Rust side (only needed after Rust/Cargo/tauri.conf changes).
-- `npm run seed:dev` — adds sample clients/projects/tasks to `tracker-dev.db` only
+- `npm run seed:dev` — adds sample people (Network)/projects/tasks to `tracker-dev.db` only
   (`-- --reset` empties it first). Dates are relative to today. Data is in `scripts/seed-dev.mjs`.
 - **Do not run `npm run tauri dev`** — the user runs the app themselves.
 - `npm run tauri build` makes only the NSIS installer (`bundle.targets` is `["nsis"]`), in
@@ -32,6 +32,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `+layout.ts` before any page renders; Rust only acts on `close_to_tray`, `start_minimized`,
   `quick_capture_keys`, `show_widget`, `widget_on_top`. The last three change only through their own
   commands (`save_settings` keeps Rust's values), and Rust emits `settings-changed` when the tray changes them. The color theme alone stays in localStorage (`theme.ts`, applied in `app.html`).
+  `resetSettings()` (Settings › General › Reset) puts every setting and the theme back to the defaults, through
+  Rust's commands for the widget and quick capture keys, and returns an Undo. It never touches the database, Start
+  with Windows or `last_backup_at`.
 - Backups (`src/lib/backup.svelte.ts`) use `VACUUM INTO` (the DB is in WAL mode, so copying the file
   can miss changes). Rust (`src-tauri/src/data.rs`) names files, prunes old `milestonespace-backup-*.db`
   files only, and swaps the file on restore after the frontend closes the pool and saves a
@@ -43,16 +46,34 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 ## Database code
 
 - All SQL lives in `src/lib/db.ts` (typed get/add/update/delete per table). Types in `src/lib/types.ts`.
-- Project categories live in the `categories` table (migration v14): ids 1/2/3 are the built-in Client /
-  Personal / Study rows with keys `client` / `personal` / `study`; names are editable but the keys are not.
-  `projects.category_id` and `project_templates.category_id` point at it. Client-ness follows the key, so
-  `projects.client_id` is only set for the `client` category even if it was renamed. Deleting a custom
-  category moves its projects and templates to Personal and returns an Undo that restores the old id and
-  assignments. `settings.default_category_id` replaces `default_project_type`; `loadSettings()` maps the
-  old string once. The CSV export column is "Category".
-- `tasks.mentions` (v13) is a JSON array of `TaskMention` (`client_id` or null, `name`, `contact`: email or phone),
-  edited with the task (`PersonPicker` in `TaskForm`) and parsed leniently by `toTasks()`. Misc tasks have them too.
-  `updateClient` / `deleteClient` rewrite the mentions of that client (new name and email / `client_id` null).
+- Project categories live in the `categories` table (v14); `projects.category_id` and
+  `project_templates.category_id` point at it. New databases start with Personal (id 2, the default), Study (3) and
+  Freelance (1, for clients): v18 renamed Client to Freelance and put it last, unless the user had changed them.
+  Since v17 all categories are equal: any can be renamed, reordered (`sort_order`, `setCategoryOrder()`;
+  `getCategories()` returns them in that order, which the Projects page pills and every picker use) or deleted,
+  except the last one. `deleteCategory(id, moveTo)` first moves its projects and
+  templates to `moveTo` (clearing `client_id` when `moveTo` isn't for clients) and returns an Undo that puts back
+  the category, its projects' clients and the templates. So the FK's `ON DELETE SET DEFAULT` (2) never fires.
+  Each category has an `icon` (one of `CATEGORY_ICONS`, shown by `CategoryIcon`) and `for_clients`: "Projects here
+  are for a client". Only those ask for a client (`isClientCategory()`, `CLIENT_ID_SQL`), and `updateCategory`
+  won't turn it off while projects there have one. The old `key` / `builtin` columns are no longer read;
+  `BUILTIN_CATEGORY_IDS` is only for the default category setting and `loadSettings()` mapping the old
+  `default_project_type` string once. A missing category id falls back to the first category (`validCategoryId()`).
+  `settings.default_category_id` can also be set with Make default on the Categories page. The CSV export column is
+  "Category".
+- The **Network** (UI name) is the `clients` table: everyone the user deals with. The SQL and TS names stay
+  `clients` / `Client` / `getClients` / `client_id`. Each person has a `role` (v16) the user picks in `PersonForm`:
+  `client` (projects can be for them), `team` (people you work with or hand tasks to) or `other` (`ROLE_LABELS`,
+  `ROLE_HINTS` in `types.ts`). Only clients appear in a client project's picker (`getClients("client")`), and
+  `updateClient` won't move someone with client projects off `client` (the form says so first). Name required;
+  `email` and `phone` (v15) optional.
+- `tasks.mentions` (v13) is a JSON array of `TaskMention` (`client_id`, `name`, `contact`: the person's email, else
+  phone), shown as the task's **People** and parsed leniently by `toTasks()`. Misc tasks have them too. Every
+  mention points at a Network person: v15 turned the old ad-hoc ones into rows (one per name, ignoring case; v16
+  made those Team), and `resolveMentions()` in `addTask` / `updateTask` turns a mention with `client_id` null (a new
+  name from `PeoplePicker` or an `@name`) into the person of that name, or a new Team member. So a cancelled task
+  form never leaves a stray person. `updateClient` rewrites name/contact in every task with that person;
+  `deleteClient` takes them off those tasks (and still cascades to their client projects).
 - Schema changes go in `src/lib/migrations.ts`, tracked with `PRAGMA user_version`. Only the `main` window
   migrates; the other windows (quick capture, the widget) wait in `db.ts` until it's done, so a migration never
   runs twice when they open at the same time.
@@ -71,14 +92,16 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `created_at` is SQLite `datetime('now')`; `is_done` is 0/1 in SQL, mapped to boolean in
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
-  `projects.client_id` is only set when the project's category has the `client` key. `tasks.project_id` is NULL for a **Misc task**
-  (small everyday jobs like "update Windows", migration v10). A Misc task is just a title, priority, optional
+  `projects.client_id` is only set when the project's category is for clients. `tasks.project_id` is NULL for a **Misc task**
+  (small everyday jobs like "update Windows", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
+  ("General tasks") on the sidebar, the page title and in sentences, `MISC_LABEL` ("General") where a project name
+  would be; the code, the `misc` kind and the `/misc` route keep "Misc" (nothing stored uses the label). A Misc task is just a title, priority, optional
   due date, mentions and done state: `taskValues()` in `db.ts` drops its milestone and turns `in_progress` into
   `todo`, and `TaskForm` hides those fields. A dated Misc task shows in Today's due lists and reminders, and
-  the Misc page puts overdue / due-within-3-days ones first. It lives on the Misc page only (not in All tasks), can be
+  the Misc page puts overdue / due-within-3-days ones first. It lives on the Misc page and at the bottom of All tasks (no stash button there), can be
   planned for Today, and shows as `MISC_LABEL` / `MISC_COLOR` (`types.ts`) where a project name would;
   `inShownProject()` keeps it in lists that leave out archived/completed projects. Deleting a client cascades
-  to its projects; deleting a milestone sets `tasks.milestone_id` to NULL.
+  to their projects; deleting a milestone sets `tasks.milestone_id` to NULL.
   Milestones follow their tasks: every task write in `db.ts` calls `syncMilestones()`, which marks a milestone done
   when all its (unstashed) tasks are done and open again when one isn't, with a "Milestone reached" toast. A milestone
   with no tasks is ticked by hand; `setMilestoneDone(id, true)` also completes its open tasks and returns an Undo.
@@ -86,7 +109,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `tasks.stashed_at` (v11) parks a task in its project's **Stash** (a section under the Tasks tab): `getTasks()`
   and the project counts leave stashed tasks out, so they vanish from every list, Today, reminders and the widget;
   `getStashedTasks()` lists them. `stashTask()` also clears `planned_for` (its Undo puts it back).
-  `notes` (v12) are Keep-style note cards: each belongs to exactly one project or one client (`NoteOwner`), with a
+  `notes` (v12) are Keep-style note cards: each belongs to exactly one project or one Network person (`NoteOwner`), with a
   title, markdown content, an optional color (one of `PROJECT_COLORS`, shown as a tint), `pinned_at` and `sort_order`
   (new notes go first). v12 copied each `project_notes` note and `clients.notes` text into a card; that table and
   column are no longer used (kept as they were).
@@ -95,23 +118,32 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 
 - Routes: `/` Today (start page: tasks picked for today via `tasks.planned_for`, plus Needs attention,
   stats, pinned projects, Coming up and the Getting started checklist), `/inbox`, `/projects`,
-  `/projects/[id]`, `/tasks` (All tasks, grouped by project), `/misc` (Misc tasks). Under "More" in the sidebar: `/categories`
-  (edit the project categories; `G then K`), `/clients`
-  (secondary feature; a row opens `/clients/[id]`: the client's projects and notes), `/settings`. There is no Dashboard any more (Today replaced it); a saved
+  `/projects/[id]`, `/tasks` (All tasks, grouped by project, General tasks last; the project filter has "General" too), `/misc` (General tasks, `G then G`). Under "More" in the sidebar: `/categories`
+  (`G then K`: order, icons, "for clients", Make default; Alt+↑/↓ moves a focused row; a project count links to
+  `/projects?category=ID`, the Projects page's category filter, kept in the URL with `?client=`), `/network` (`G then N`; tabs All / Clients / Team / Other in
+  `?role=`; a row opens `/network/[id]`: the tasks they're on, their projects if a client, and notes), `/settings`. There is no Dashboard any more (Today replaced it); a saved
   `start_page` that isn't in `START_PAGES` falls back to Today.
   `/quick` is the quick capture window: `+layout.svelte` renders it bare (no sidebar/shortcuts).
   It works like the New dialog: in the text field ←/→ pick what to add (`kindStep()`) and ↑/↓ the task's project
   (`projectStep()`; Misc → each project for Today, projects only for Project task); for a Project task Shift+↑/↓
   picks one of the project's open milestones or none (`milestoneStep()`); scrolling over the field does the same
   (`wheelStepper()`, also used by the widget). Kinds, labels and the cycling
-  are shared in `quickadd.svelte.ts`. Quick capture cycles Inbox → Today → Project task → Misc (no New project);
+  are shared in `quickadd.svelte.ts`. Quick capture cycles Inbox → Project task → Today → Misc (no New project), then its Open MilestoneSpace
+  button (Enter then opens the main window instead of saving);
   the New dialog Today → Project task → Inbox → Misc → New project. For a task quick capture tells the main
-  window with `notifyDataChangedEverywhere()`.
+  window with `notifyDataChangedEverywhere()`. In both, a task's `@name` puts a person on it: Tab completes it (again:
+  the next match), the hint shows who, and on save `extractTags()` (`src/lib/people.ts`) takes the names out
+  (removed at the end, kept as a word mid-sentence); a new name joins the Team. `@` only counts at the start
+  of a word, so email addresses don't. Inbox ideas keep their text as typed.
   `/widget` is the Today widget (also bare): today's plan in a small window on the desktop. You can check tasks off,
   add a task for today (↑/↓ or the mouse wheel in the field: project) and click a task to open it in the main window (`openInMain()` in `system.ts` →
   `open_main` → `navigate` event, which `+layout.svelte` turns into `goto`). It reloads on `db-changed`: `db.ts` wraps
   `execute` so every write from any window sends it (debounced). The pages in the main window keep listening to
   `data-changed` (`onDataChanged`) only. Today's `/?plan=1` opens the task picker.
+- Task rows show a task's people with `TaskPeople` (names linking to `/network/[id]`), and so does the project
+  page header (`peopleOnTasks()`, next to the linked client). The task form edits them with `PeoplePicker` (suggests
+  Team, then Other, then Clients on focus; Enter adds; a new name joins the Team when the task is saved).
+  `RoleBadge` shows a role.
 - Reusable components in `src/lib/components/`. Forms (`ProjectForm`, `TaskForm`, ...) take a
   `$bindable` `values` object; the page owns the draft `$state` and opens it in `Modal`
   (which wraps a `<form>` and calls `onsubmit`). Pages load data in `onMount` and reload
@@ -144,7 +176,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - The project page keeps its tab in the URL (`/projects/5?tab=tasks`); link straight to a tab. Settings
   likewise shows one section at a time (`/settings?section=data`, `SECTIONS` in its page), each made of
   `SettingsCard`s of `SettingRow`s.
-- Settings that pages must respect: `formatDate`/`formatTime` follow the date/time format, new drafts
+- Settings that pages must respect: `sidebar_new_button` hides the sidebar's New button (N still works) and
+  `sidebar_capture_tip` its "Capture from anywhere" card (the card's × turns it off); `formatDate`/`formatTime` follow the date/time format, new drafts
   use `emptyProject()` / `emptyTask()` (default category / priority), `isArchived(project)` hides
   completed projects from lists when "Move to Archive" is on, and the Today greeting uses `display_name`.
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
@@ -211,8 +244,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `.btn` + `.btn-primary/-secondary/-soft/-ghost/-danger/-danger-ghost/-sm/-lg` (`-lg` = a page header's
   main action), `.icon-btn(-danger)`, `.input(-sm)`, `.card`, `.card-header`, `.card-title`, `.count`,
   `.list-row`, `.eyebrow`, `.kbd(-sm)`, `.badge`, `.chip`, `.pill(-on)` (filters, via `FilterPills`),
-  `.checkbox`, `.check-round` (task/milestone done toggle), `.switch`, `.link`. Reuse them instead of
-  repeating long class lists.
+  `.checkbox`, `.check-round` (task/milestone done toggle), `.switch`, `.link`, `.menu` / `.menu-item(-active)`
+  (every dropdown list). Reuse them instead of repeating long class lists. `select.input` uses customizable select
+  (`appearance: base-select`, WebView2/Chromium 135+): the app's chevron and a `.menu`-style list, so a custom
+  dropdown (like `PeoplePicker`'s popover, anchored with CSS anchor positioning) must look the same.
   The global `:focus-visible` ring is the accent; don't remove outlines without a replacement.
 - Narrow windows (< 960 px) collapse the sidebar to icons (`sidebar.svelte.ts`, also `[`);
   use `lg:`/`xl:` to hide secondary columns and button labels when space is short.
