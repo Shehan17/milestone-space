@@ -106,7 +106,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   would be; the code, the `misc` kind and the `/misc` route keep "Misc" (nothing stored uses the label). A Misc task is just a title, priority, optional
   due date, mentions and done state: `taskValues()` in `db.ts` drops its milestone and turns `in_progress` into
   `todo`, and `TaskForm` hides those fields. A dated Misc task shows in Today's due lists and reminders, and
-  the Misc page puts overdue / due-within-3-days ones first. It lives on the Misc page and at the bottom of All tasks (no stash button there), can be
+  the Misc page puts overdue / due-within-3-days ones first. It lives on the Misc page and at the bottom of All tasks, can be
   planned for Today, and shows as `MISC_LABEL` / `MISC_COLOR` (`types.ts`) where a project name would;
   `inShownProject()` keeps it in lists that leave out archived/completed projects. Deleting a client cascades
   to their projects; deleting a milestone sets `tasks.milestone_id` to NULL.
@@ -114,9 +114,12 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   when all its (unstashed) tasks are done and open again when one isn't, with a "Milestone reached" toast. A milestone
   with no tasks is ticked by hand; `setMilestoneDone(id, true)` also completes its open tasks and returns an Undo.
   Existing milestones aren't recomputed until one of their tasks changes.
-  `tasks.stashed_at` (v11) parks a task in its project's **Stash** (a section under the Tasks tab): `getTasks()`
-  and the project counts leave stashed tasks out, so they vanish from every list, Today, reminders and the widget;
-  `getStashedTasks()` lists them. `stashTask()` also clears `planned_for` (its Undo puts it back).
+  `tasks.stashed_at` (v11) parks a task in its project's **Stash** (a section under the Tasks tab), or for a Misc
+  task the General tasks page's: `getTasks()` and the project counts leave stashed tasks out, so they vanish from
+  every list, Today, reminders and the widget; `getStashedTasks(projectId)` lists them (`null`: the Misc ones).
+  `stashTask()` also clears `planned_for` (its Undo puts it back). `inbox_items.stashed_at` (v21) does the same for
+  the Inbox: `getInboxItems()` and the sidebar count leave stashed ideas out, `getStashedInboxItems()` lists them.
+  Every Stash is a `StashSection` (folded card); task rows in it are `StashedTaskRow`.
   `notes` (v12) are Keep-style note cards: each belongs to exactly one project or one Network person (`NoteOwner`), with a
   title, markdown content, an optional color (one of `PROJECT_COLORS`, shown as a tint), `pinned_at` and `sort_order`
   (new notes go first). v12 copied each `project_notes` note and `clients.notes` text into a card; that table and
