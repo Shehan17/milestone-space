@@ -17,6 +17,12 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - `npm run tauri build` makes only the NSIS installer (`bundle.targets` is `["nsis"]`), in
   `src-tauri/target/release/bundle/nsis/`. No `.msi`: it installs to Program Files, the setup .exe per user to
   `AppData\Local\MilestoneSpace`, and mixing the two left two copies and a broken startup entry.
+- Releases: `.github/workflows/release.yml` builds the installer when a `v*` tag is pushed and attaches it to a
+  **draft** release (tags with `-` become prereleases). It fails unless the tag equals the version in
+  `tauri.conf.json`, `package.json` and `Cargo.toml` and the commit is on `main`, and builds with the pinned CLI
+  (`tauriScript: npm run tauri`). Routine: bump the three versions (and `Cargo.lock`) → merge to main → tag →
+  write the notes on the draft → Publish. Users only hear of it once published (the update check and the
+  website skip drafts).
 - The installer uses our own NSIS template, `src-tauri/windows/installer.nsi` (`bundle.windows.nsis.template`):
   Tauri's default for the pinned `@tauri-apps/cli` 2.12.1 (keep it pinned; on an upgrade, diff against the new
   default), with changes listed at its top and marked "MilestoneSpace". A first install has one page (Install,
