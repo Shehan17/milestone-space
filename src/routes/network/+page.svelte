@@ -159,6 +159,20 @@
               {[person.email, person.phone].filter(Boolean).join(" · ") || "No email or phone"}
             </p>
           </a>
+          <div class="reveal relative flex shrink-0 gap-0.5">
+            <button type="button" class="icon-btn" aria-label="Edit {person.name}" title="Edit" onclick={() => openEdit(person)}>
+              <Icon name="edit" size={16} />
+            </button>
+            <button
+              type="button"
+              class="icon-btn icon-btn-danger"
+              aria-label="Delete {person.name}"
+              title="Delete"
+              onclick={() => (toDelete = person)}
+            >
+              <Icon name="trash" size={16} />
+            </button>
+          </div>
           <div class="relative hidden shrink-0 text-right text-xs text-muted tabular-nums sm:block">
             {#if person.role === "client" || person.project_count > 0}
               <a
@@ -185,20 +199,6 @@
           {:else}
             <span class="size-7 shrink-0" aria-hidden="true"></span>
           {/if}
-          <div class="reveal relative flex shrink-0 gap-0.5">
-            <button type="button" class="icon-btn" aria-label="Edit {person.name}" title="Edit" onclick={() => openEdit(person)}>
-              <Icon name="edit" size={16} />
-            </button>
-            <button
-              type="button"
-              class="icon-btn icon-btn-danger"
-              aria-label="Delete {person.name}"
-              title="Delete"
-              onclick={() => (toDelete = person)}
-            >
-              <Icon name="trash" size={16} />
-            </button>
-          </div>
         </div>
       {:else}
         {#if search.trim()}
