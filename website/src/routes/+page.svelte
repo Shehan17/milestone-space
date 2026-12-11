@@ -121,6 +121,15 @@
           · {formatDownloads(release.downloads)}{/if}
       </p>
     {/if}
+    {#if release.beta}
+      <p class="mt-2 text-sm text-muted">
+        Want to try what's next?
+        <a href={release.beta.url} class="link" data-goatcounter-click="download-beta">
+          Download {release.beta.version}</a
+        >
+        (a preview, so it may have bugs).
+      </p>
+    {/if}
   </div>
 </section>
 

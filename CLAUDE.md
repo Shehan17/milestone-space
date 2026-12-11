@@ -22,7 +22,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `tauri.conf.json`, `package.json` and `Cargo.toml` and the commit is on `main`, and builds with the pinned CLI
   (`tauriScript: npm run tauri`). Routine: bump the three versions (and `Cargo.lock`) → merge to main → tag →
   write the notes on the draft → Publish. Users only hear of it once published (the update check and the
-  website skip drafts).
+  website skip drafts). A beta is version `0.3.0-beta.1`, tag `v0.3.0-beta.1` (`npm version <v>
+  --no-git-tag-version` bumps `package.json` and the lock); publish it as a pre-release, never "latest". The
+  website's Download button skips prereleases; its download card shows "Try the beta" only while one is newer
+  than the latest release.
 - The installer uses our own NSIS template, `src-tauri/windows/installer.nsi` (`bundle.windows.nsis.template`):
   Tauri's default for the pinned `@tauri-apps/cli` 2.12.1 (keep it pinned; on an upgrade, diff against the new
   default), with changes listed at its top and marked "MilestoneSpace". A first install has one page (Install,
@@ -207,6 +210,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - Update check (`src/lib/updates.svelte.ts`): the main window asks the GitHub API for the latest release 20 s after
   start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check now). A newer one
   shows a toast with Download, which opens the release page; installing stays manual. No updater plugin or keys.
+  A full version asks for `/releases/latest` (no prereleases); a beta (version with `-`) lists recent releases and
+  takes the newest, betas included. `isNewer()` follows semver, so 0.3.0 beats 0.3.0-beta.2.
 - Send feedback (`src/lib/feedback.svelte.ts`, `FeedbackDialog.svelte` in `+layout.svelte`): Problem / Idea / Other,
   a message and an optional reply email, posted to Web3Forms (`FEEDBACK_ACCESS_KEY`), which emails the developer;
   "Report on GitHub instead" opens a prefilled issue. With no key only the GitHub link shows. Opened from Settings ›
