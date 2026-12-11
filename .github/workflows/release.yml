@@ -1,0 +1,76 @@
+# Builds the installer when a version tag (v0.3.0) is pushed and attaches it to a draft release.
+# Nothing reaches users until the draft is published by hand: the app's update check and the website
+# both skip drafts. Bump the version in tauri.conf.json, package.json and Cargo.toml (and Cargo.lock)
+# on main first; the tag has to match it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+# Never cancel a release build halfway; a second push of the same tag waits for the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history, so the tagged commit can be found on main.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # The app reports tauri.conf.json's version and the update check compares it with the tag:
+      # a mismatch would tell everyone on this release that an update is waiting, forever.
+      - name: Tag matches the app version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
+          echo "tag $tag, tauri.conf.json $conf, package.json $pkg, Cargo.toml $cargo"
+          if [ "$tag" != "$conf" ] || [ "$tag" != "$pkg" ] || [ "$tag" != "$cargo" ]; then
+            echo "::error::The tag doesn't match the version in tauri.conf.json, package.json and Cargo.toml."
+            exit 1
+          fi
+
+      # Only release what has been merged (and so passed Checks).
+      - name: Tagged commit is on main
+        shell: bash
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at a commit that isn't on main."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run check
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # tauriScript makes it build with the pinned @tauri-apps/cli from package.json: windows/installer.nsi
+      # is a copy of that version's template, and a newer bundler may not build it.
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tauriScript: npm run tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: MilestoneSpace ${{ github.ref_name }}
+          releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          # No updater plugin (yet), so there is no latest.json to upload.
+          includeUpdaterJson: false

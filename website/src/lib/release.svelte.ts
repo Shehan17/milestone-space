@@ -1,6 +1,7 @@
 // The latest release's setup .exe, looked up in the browser so the download buttons start the
 // download directly. Until the lookup is done, or if it fails, `url` is the releases page.
 // `downloads` adds up the setup .exe downloads of every release (GitHub's download counts).
+// `beta` is a prerelease newer than the latest release, if there is one (the "Try the beta" link).
 
 import { site } from "./site";
 
@@ -12,11 +13,13 @@ export const release = $state<{
   version: string | null;
   size: number | null;
   downloads: number | null;
+  beta: { url: string; version: string } | null;
 }>({
   url: site.download,
   version: null,
   size: null,
   downloads: null,
+  beta: null,
 });
 
 let started = false;
@@ -33,6 +36,13 @@ export async function loadLatestRelease() {
     const releases: Release[] = await res.json();
     release.downloads = releases.reduce((sum, r) => sum + (setupExe(r)?.download_count ?? 0), 0);
     const latest = releases.find((r) => !r.draft && !r.prerelease && setupExe(r));
+    // Only a prerelease listed before (so newer than) the latest release.
+    const newer = latest ? releases.slice(0, releases.indexOf(latest)) : releases;
+    const beta = newer.find((r) => !r.draft && r.prerelease && setupExe(r));
+    const betaExe = beta && setupExe(beta);
+    if (beta && betaExe) {
+      release.beta = { url: betaExe.browser_download_url, version: beta.tag_name.replace(/^v/, "") };
+    }
     const exe = latest && setupExe(latest);
     if (!latest || !exe) return;
     release.url = exe.browser_download_url;
