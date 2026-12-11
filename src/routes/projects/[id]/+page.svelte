@@ -12,7 +12,6 @@
   import Modal from "$lib/components/Modal.svelte";
   import NoteBoard from "$lib/components/NoteBoard.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
-  import PriorityBadge from "$lib/components/PriorityBadge.svelte";
   import ProgressBar from "$lib/components/ProgressBar.svelte";
   import ProjectDetails from "$lib/components/ProjectDetails.svelte";
   import CategoryIcon from "$lib/components/CategoryIcon.svelte";
@@ -21,6 +20,8 @@
   import ProjectForm, { emptyProject } from "$lib/components/ProjectForm.svelte";
   import ProjectLinks from "$lib/components/ProjectLinks.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
+  import StashedTaskRow from "$lib/components/StashedTaskRow.svelte";
+  import StashSection from "$lib/components/StashSection.svelte";
   import StatusBadge from "$lib/components/StatusBadge.svelte";
   import Tabs from "$lib/components/Tabs.svelte";
   import TaskBoard from "$lib/components/TaskBoard.svelte";
@@ -858,66 +859,13 @@
       {/if}
 
       {#if stashed.length > 0}
-        <section class="card">
-          <button
-            type="button"
-            class="flex min-h-14 w-full cursor-pointer items-center gap-2 px-5 py-3 text-left text-base font-semibold text-muted transition-colors duration-150 hover:text-strong"
-            aria-expanded={stashOpen}
-            onclick={() => (stashOpen = !stashOpen)}
-          >
-            <span class="transition-transform duration-150 ease-ui {stashOpen ? '' : '-rotate-90'}"><Icon name="down" size={16} /></span>
-            Stash <span class="count">{stashed.length}</span>
-            <span class="ml-auto hidden truncate text-xs font-normal text-faint lg:inline">
-              Parked for later: not in lists, Today or reminders until you bring them back.
-            </span>
-          </button>
-          {#if stashOpen}
-            <div class="divide-y divide-line border-t border-line" transition:slide={{ duration: ms() }}>
-              {#each stashed as task (task.id)}
-                <!-- Laid out like a task row: title, then milestone · people on one line; the buttons float in on hover. -->
-                <div class="group relative list-row" animate:flip={{ duration: ms() }}>
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 cursor-pointer text-left"
-                    title="Edit {task.title}"
-                    onclick={() => openEditTask(task)}
-                  >
-                    <span class="block truncate text-sm {task.is_done ? 'text-faint line-through' : 'text-fg'}">{task.title}</span>
-                    {#if task.milestone_title || task.mentions.length > 0}
-                      <span class="flex min-w-0 items-center gap-1.5 text-xs text-faint">
-                        {#if task.milestone_title}
-                          <span class="inline-flex min-w-0 items-center gap-1"><Icon name="flag" size={12} /><span class="truncate">{task.milestone_title}</span></span>
-                        {/if}
-                        {#if task.milestone_title && task.mentions.length > 0}<span aria-hidden="true">·</span>{/if}
-                        {#if task.mentions.length > 0}
-                          <span class="inline-flex min-w-0 items-center gap-1" title="People: {task.mentions.map((m) => m.name).join(', ')}">
-                            <Icon name="user" size={12} /><span class="truncate">{task.mentions.map((m) => m.name).join(", ")}</span>
-                          </span>
-                        {/if}
-                      </span>
-                    {/if}
-                  </button>
-                  {#if !task.is_done}<PriorityBadge priority={task.priority} />{/if}
-                  <div class="min-w-22 shrink-0 text-right"><DeadlineLabel date={task.due_date} done={task.is_done} /></div>
-                  <div class="row-actions row-actions-end">
-                    <button type="button" class="btn btn-soft btn-sm" title="Back to the task list" onclick={() => restoreFromStash(task)}>
-                      <Icon name="archive-restore" size={14} />Restore
-                    </button>
-                    <button
-                      type="button"
-                      class="icon-btn icon-btn-danger size-8"
-                      aria-label="Delete {task.title}"
-                      title="Delete"
-                      onclick={() => removeTask(task)}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  </div>
-                </div>
-              {/each}
+        <StashSection count={stashed.length} bind:open={stashOpen} hint="Parked for later: not in lists, Today or reminders until you bring them back.">
+          {#each stashed as task (task.id)}
+            <div animate:flip={{ duration: ms() }}>
+              <StashedTaskRow {task} onedit={openEditTask} onrestore={restoreFromStash} ondelete={removeTask} />
             </div>
-          {/if}
-        </section>
+          {/each}
+        </StashSection>
       {/if}
     {:else}
       <div class="flex flex-wrap items-start gap-5">

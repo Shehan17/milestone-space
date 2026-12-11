@@ -23,7 +23,7 @@
     ondelete: TaskAction;
     /** Shows the sun button that adds the task to, or removes it from, the Today list. */
     onplan?: TaskAction;
-    /** Shows the button that moves the task to its project's stash (the project page). */
+    /** Shows the button that moves the task to the stash (its project's, or General tasks' for a Misc task). */
     onstash?: TaskAction;
   }
 

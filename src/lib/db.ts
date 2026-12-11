@@ -723,15 +723,20 @@ export async function deleteTask(id: number): Promise<Undo> {
   };
 }
 
-// ---------- Stash: tasks parked for later, hidden everywhere but their project's Stash section ----------
+// ---------- Stash: tasks parked for later, hidden everywhere but their project's (or General tasks') Stash section ----------
 
-/** Stashed tasks, all or one project's, the most recently stashed first. */
-export async function getStashedTasks(projectId?: number): Promise<Task[]> {
+/** Stashed tasks: all, one project's, or the Misc ones (null), the most recently stashed first. */
+export async function getStashedTasks(projectId?: number | null): Promise<Task[]> {
   const db = await getDb();
-  const where = projectId === undefined ? "WHERE t.stashed_at IS NOT NULL" : "WHERE t.stashed_at IS NOT NULL AND t.project_id = $1";
+  const where =
+    projectId === undefined
+      ? "WHERE t.stashed_at IS NOT NULL"
+      : projectId === null
+        ? "WHERE t.stashed_at IS NOT NULL AND t.project_id IS NULL"
+        : "WHERE t.stashed_at IS NOT NULL AND t.project_id = $1";
   const rows = await db.select<Raw<Task>[]>(
     `${TASK_SELECT} ${where} ORDER BY t.stashed_at DESC, t.id DESC`,
-    projectId === undefined ? [] : [projectId]
+    projectId == null ? [] : [projectId]
   );
   return toTasks(rows);
 }
@@ -758,16 +763,35 @@ export async function unstashTask(id: number): Promise<void> {
 
 // ---------- Inbox ----------
 
-/** Newest first. */
+/** Newest first. Stashed items are left out (see getStashedInboxItems). */
 export async function getInboxItems(): Promise<InboxItem[]> {
   const db = await getDb();
-  return db.select<InboxItem[]>("SELECT * FROM inbox_items ORDER BY created_at DESC, id DESC");
+  return db.select<InboxItem[]>("SELECT * FROM inbox_items WHERE stashed_at IS NULL ORDER BY created_at DESC, id DESC");
 }
 
+/** For the sidebar badge: stashed items don't count. */
 export async function countInboxItems(): Promise<number> {
   const db = await getDb();
-  const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM inbox_items");
+  const [{ n }] = await db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM inbox_items WHERE stashed_at IS NULL");
   return n;
+}
+
+/** The Inbox's stash, the most recently stashed first. */
+export async function getStashedInboxItems(): Promise<InboxItem[]> {
+  const db = await getDb();
+  return db.select<InboxItem[]>("SELECT * FROM inbox_items WHERE stashed_at IS NOT NULL ORDER BY stashed_at DESC, id DESC");
+}
+
+/** Parks an item in the Inbox's stash. Undo takes it out again. */
+export async function stashInboxItem(id: number): Promise<Undo> {
+  const db = await getDb();
+  await db.execute("UPDATE inbox_items SET stashed_at = datetime('now') WHERE id = $1", [id]);
+  return () => unstashInboxItem(id);
+}
+
+export async function unstashInboxItem(id: number): Promise<void> {
+  const db = await getDb();
+  await db.execute("UPDATE inbox_items SET stashed_at = NULL WHERE id = $1", [id]);
 }
 
 export async function addInboxItem(text: string): Promise<void> {

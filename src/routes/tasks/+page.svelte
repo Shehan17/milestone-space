@@ -261,8 +261,7 @@
         <div class="divide-y divide-line">
           {#each group.tasks as task (task.id)}
             <div animate:flip={{ duration: ms() }}>
-              <!-- No stash for General tasks: a stash belongs to a project. -->
-              <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} onstash={group.general ? undefined : moveToStash} />
+              <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} onstash={moveToStash} />
             </div>
           {/each}
         </div>

@@ -399,6 +399,11 @@ export const MIGRATIONS: string[] = [
   UPDATE categories SET description = 'Client work you get paid for'
   WHERE id = 1 AND description = 'Paid work you do for clients';
   `,
+
+  // v21: a Stash for the Inbox, like the one for tasks: stashed ideas leave the list and the sidebar count.
+  `
+  ALTER TABLE inbox_items ADD COLUMN stashed_at TEXT;
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

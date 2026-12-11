@@ -261,6 +261,8 @@ export interface InboxItem {
   id: number;
   text: string;
   created_at: string;
+  /** When the item was moved to the Inbox's stash (SQLite datetime); null when it isn't stashed. */
+  stashed_at: string | null;
 }
 
 /** A starting point for new projects: its category, color and description, plus milestones and tasks. */

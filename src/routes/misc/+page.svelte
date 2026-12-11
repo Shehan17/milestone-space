@@ -2,6 +2,7 @@
   General tasks (code: Misc): to-dos that don't need a project (cancel a subscription, pay a bill). They are
   tasks with no project, so the sun puts them on today's plan like any other task. A Misc task is
   just a title, a priority, an optional due date and mentions (no milestone or status). All tasks lists them too, last.
+  S (or the box button) parks one in the Stash at the bottom: out of every list, Today and reminders until restored.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -12,9 +13,24 @@
   import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
+  import StashedTaskRow from "$lib/components/StashedTaskRow.svelte";
+  import StashSection from "$lib/components/StashSection.svelte";
   import TaskForm, { emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
-  import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTaskStatus, setTasksPlanned, updateTask } from "$lib/db";
+  import {
+    addTask,
+    deleteTask,
+    getMilestones,
+    getProjects,
+    getStashedTasks,
+    getTasks,
+    setTaskDone,
+    setTaskStatus,
+    setTasksPlanned,
+    stashTask,
+    unstashTask,
+    updateTask,
+  } from "$lib/db";
   import { daysUntil, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
   import { onDataChanged } from "$lib/quickadd.svelte";
@@ -24,14 +40,18 @@
   import { MISC_PAGE, type Milestone, type Priority, type Project, type Task, type TaskInput } from "$lib/types";
 
   let tasks = $state<Task[]>([]);
+  /** General tasks parked in the Stash: shown only in the Stash section. */
+  let stashed = $state<Task[]>([]);
   let projects = $state<Project[]>([]);
   let milestones = $state<Milestone[]>([]);
   let loaded = $state(false);
   let showDone = $state(false);
+  let stashOpen = $state(false);
 
   async function load() {
-    const [t, p, m] = await Promise.all([getTasks(), getProjects(), getMilestones()]);
+    const [t, st, p, m] = await Promise.all([getTasks(), getStashedTasks(null), getProjects(), getMilestones()]);
     tasks = t.filter((task) => task.project_id === null);
+    stashed = st;
     // For moving a task into a project from the edit dialog.
     projects = p.filter((project) => project.status !== "completed" && !isArchived(project));
     milestones = m;
@@ -99,6 +119,22 @@
     });
   }
 
+  // ----- Stash: tasks parked for later, out of every list, Today and reminders until restored -----
+  async function moveToStash(t: Task) {
+    const undo = await stashTask(t.id);
+    await load();
+    toast.undo("Moved to stash", async () => {
+      await undo();
+      await load();
+    });
+  }
+
+  async function restoreFromStash(t: Task) {
+    await unstashTask(t.id);
+    await load();
+    toast.success("Back in General tasks");
+  }
+
   // ----- Edit (also moves a task into a project) -----
   let editingId = $state<number | null>(null);
   let draft = $state<TaskInput>(emptyTask(null));
@@ -119,7 +155,7 @@
   }
 
   function deleteEditing() {
-    const t = tasks.find((x) => x.id === editingId);
+    const t = [...tasks, ...stashed].find((x) => x.id === editingId);
     editingId = null;
     if (t) remove(t);
   }
@@ -151,7 +187,7 @@
     {:else}
       {#each open as task (task.id)}
         <div animate:flip={{ duration: ms() }}>
-          <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} />
+          <TaskRow {task} ontoggle={toggle} onedit={openEdit} ondelete={remove} onplan={togglePlanned} onstash={moveToStash} />
         </div>
       {:else}
         <EmptyState
@@ -185,6 +221,16 @@
         </div>
       {/if}
     </section>
+  {/if}
+
+  {#if stashed.length > 0}
+    <StashSection count={stashed.length} bind:open={stashOpen} hint="Parked for later: not in lists, Today or reminders until you bring them back.">
+      {#each stashed as task (task.id)}
+        <div animate:flip={{ duration: ms() }}>
+          <StashedTaskRow {task} onedit={openEdit} onrestore={restoreFromStash} ondelete={remove} />
+        </div>
+      {/each}
+    </StashSection>
   {/if}
 </div>
 

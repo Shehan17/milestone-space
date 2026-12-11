@@ -179,13 +179,6 @@
             </p>
             <p class="truncate text-xs text-faint">{category.description || "No description"}</p>
           </button>
-          <a
-            href="/projects?category={category.id}"
-            class="shrink-0 rounded-control px-2 py-1 text-xs text-muted tabular-nums transition-colors duration-150 hover:bg-selected hover:text-strong"
-            title="Show the projects in {category.name}"
-          >
-            {plural(category.project_count, "project")}
-          </a>
           <div class="reveal flex shrink-0 gap-0.5">
             <button
               type="button"
@@ -207,7 +200,7 @@
             >
               <Icon name="arrow-down" size={16} />
             </button>
-            <!-- On every row (lit on the default), so all rows' buttons take the same width and the counts line up. -->
+            <!-- On every row (lit on the default), so every row has the same buttons. -->
             <button
               type="button"
               class="icon-btn {isDefault ? 'text-accent-text hover:text-accent-text' : ''}"
@@ -234,6 +227,13 @@
               <Icon name="trash" size={16} />
             </button>
           </div>
+          <a
+            href="/projects?category={category.id}"
+            class="shrink-0 rounded-control px-2 py-1 text-xs text-muted tabular-nums transition-colors duration-150 hover:bg-selected hover:text-strong"
+            title="Show the projects in {category.name}"
+          >
+            {plural(category.project_count, "project")}
+          </a>
         </div>
       {:else}
         <EmptyState

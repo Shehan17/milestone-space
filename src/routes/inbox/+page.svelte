@@ -1,14 +1,27 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
   import { goto } from "$app/navigation";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
+  import StashSection from "$lib/components/StashSection.svelte";
   import TaskForm, { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
-  import { addInboxItem, addTask, deleteInboxItem, getInboxItems, getMilestones, getProjects } from "$lib/db";
+  import {
+    addInboxItem,
+    addTask,
+    deleteInboxItem,
+    getInboxItems,
+    getMilestones,
+    getProjects,
+    getStashedInboxItems,
+    stashInboxItem,
+    unstashInboxItem,
+  } from "$lib/db";
   import { timeAgo, todayString } from "$lib/dates";
+  import { ms } from "$lib/motion";
   import { onInboxChanged, refreshInboxCount } from "$lib/inbox.svelte";
   import { rememberCapture } from "$lib/quickadd.svelte";
   import { quickCaptureKeys } from "$lib/settings.svelte";
@@ -17,13 +30,17 @@
   import { MISC_LABEL, type InboxItem, type Milestone, type Project, type TaskInput } from "$lib/types";
 
   let items = $state<InboxItem[]>([]);
+  /** Ideas parked for later: out of the list and the sidebar count, shown only in the Stash section. */
+  let stashed = $state<InboxItem[]>([]);
+  let stashOpen = $state(false);
   let projects = $state<Project[]>([]);
   let milestones = $state<Milestone[]>([]);
   let loaded = $state(false);
 
   async function load() {
-    const [i, p, m] = await Promise.all([getInboxItems(), getProjects(), getMilestones()]);
+    const [i, st, p, m] = await Promise.all([getInboxItems(), getStashedInboxItems(), getProjects(), getMilestones()]);
     items = i;
+    stashed = st;
     projects = p;
     milestones = m;
     loaded = true;
@@ -56,6 +73,21 @@
       await undo();
       await load();
     });
+  }
+
+  async function moveToStash(item: InboxItem) {
+    const undo = await stashInboxItem(item.id);
+    await load();
+    toast.undo("Moved to stash", async () => {
+      await undo();
+      await load();
+    });
+  }
+
+  async function restoreFromStash(item: InboxItem) {
+    await unstashInboxItem(item.id);
+    await load();
+    toast.success("Back in the Inbox");
   }
 
   // ----- Turn an item into a task -----
@@ -127,6 +159,15 @@
             </button>
             <button
               type="button"
+              class="icon-btn size-8"
+              aria-label="Move {item.text} to stash"
+              title="Move to stash: out of the list until you bring it back"
+              onclick={() => moveToStash(item)}
+            >
+              <Icon name="archive" size={15} />
+            </button>
+            <button
+              type="button"
               class="icon-btn icon-btn-danger size-8"
               aria-label="Delete {item.text}"
               title="Delete"
@@ -139,13 +180,40 @@
       {:else}
         <EmptyState
           icon="inbox"
-          message="Inbox is clear"
+          message={stashed.length > 0 ? "Nothing left to sort" : "Inbox is clear"}
           hint="Everything has been sorted. Press {quickCaptureKeys()} anywhere, even with the app hidden, to capture an idea; it lands here."
           action={{ label: "Write an idea", icon: "plus", onclick: () => newInput?.focus() }}
         />
       {/each}
     {/if}
   </div>
+
+  {#if stashed.length > 0}
+    <StashSection count={stashed.length} bind:open={stashOpen} hint="Parked for later: not in the list or the sidebar count until you bring them back.">
+      {#each stashed as item (item.id)}
+        <div class="group list-row min-h-15 py-2.5" animate:flip={{ duration: ms() }}>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm break-words text-fg">{item.text}</p>
+            <p class="text-xs text-faint" title={item.stashed_at ?? undefined}>Stashed {timeAgo(item.stashed_at!)}</p>
+          </div>
+          <div class="reveal flex shrink-0 items-center gap-1">
+            <button type="button" class="btn btn-soft btn-sm" title="Back to the Inbox" onclick={() => restoreFromStash(item)}>
+              <Icon name="archive-restore" size={14} />Restore
+            </button>
+            <button
+              type="button"
+              class="icon-btn icon-btn-danger size-8"
+              aria-label="Delete {item.text}"
+              title="Delete"
+              onclick={() => remove(item)}
+            >
+              <Icon name="trash" size={15} />
+            </button>
+          </div>
+        </div>
+      {/each}
+    </StashSection>
+  {/if}
 </div>
 <Modal size="lg"
   open={converting !== null}

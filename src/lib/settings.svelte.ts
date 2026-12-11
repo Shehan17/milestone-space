@@ -97,6 +97,10 @@ export interface Settings {
   backup_keep: number;
   /** ISO time of the last successful backup. */
   last_backup_at: string | null;
+
+  // About
+  /** Ask GitHub once a day whether there is a newer version (updates.svelte.ts). */
+  check_for_updates: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -132,6 +136,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backup_folder: null,
   backup_keep: 14,
   last_backup_at: null,
+  check_for_updates: true,
 };
 
 export const settings = $state<Settings>({ ...DEFAULT_SETTINGS });
