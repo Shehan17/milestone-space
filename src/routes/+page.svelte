@@ -431,9 +431,6 @@
     </div>
     <PriorityBadge priority={task.priority} />
     <div class="shrink-0 text-right"><DeadlineLabel date={task.due_date} /></div>
-    <button type="button" class="btn btn-soft btn-sm" onclick={() => plan([task.id], today)} title="Add to today's plan">
-      <Icon name="plus" size={14} />Plan
-    </button>
     {#if onremove}
       <button
         type="button"
@@ -445,6 +442,9 @@
         <Icon name="x" size={16} />
       </button>
     {/if}
+    <button type="button" class="btn btn-soft btn-sm" onclick={() => plan([task.id], today)} title="Add to today's plan">
+      <Icon name="plus" size={14} />Plan
+    </button>
   </div>
 {/snippet}
 
