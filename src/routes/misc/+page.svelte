@@ -1,5 +1,5 @@
 <!--
-  General tasks (code: Misc): small everyday jobs that don't belong to a project (update Windows, check a bill). They are
+  General tasks (code: Misc): to-dos that don't need a project (cancel a subscription, pay a bill). They are
   tasks with no project, so the sun puts them on today's plan like any other task. A Misc task is
   just a title, a priority, an optional due date and mentions (no milestone or status). All tasks lists them too, last.
 -->
@@ -130,7 +130,7 @@
 <PageHeader
   narrow
   title={MISC_PAGE}
-  subtitle="Small everyday jobs that don't need a project. Use the sun to add one to today's plan."
+  subtitle="To-dos that don't need a project, like cancelling a subscription, paying a bill or setting up a new project. Use the sun to add one to today's plan."
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">
@@ -157,7 +157,7 @@
         <EmptyState
           icon="shapes"
           message={done.length > 0 ? "All done" : "Nothing here yet"}
-          hint="Small things like updating Windows, installing an app or checking a bill."
+          hint="Things like cancelling a subscription, paying a bill or starting a new project."
           action={{ label: "Add a task", icon: "plus", onclick: () => newInput?.focus() }}
         />
       {/each}

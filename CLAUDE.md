@@ -55,7 +55,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - Project categories live in the `categories` table (v14); `projects.category_id` and
   `project_templates.category_id` point at it. New databases start with Personal (id 2, the default), Study (3) and
   Freelance (1, for clients): v18 renamed Client to Freelance and put it last, unless the user had changed them;
-  v19 gave the three a short description where theirs was empty and the name still the default.
+  v19 gave the three a short description where theirs was empty and the name still the default; v20 reworded those
+  where they were still v19's text (Study: anything you're learning, not only school).
   Since v17 all categories are equal: any can be renamed, reordered (`sort_order`, `setCategoryOrder()`;
   `getCategories()` returns them in that order, which the Projects page pills and every picker use) or deleted,
   except the last one. `deleteCategory(id, moveTo)` first moves its projects and
@@ -100,7 +101,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
   `projects.client_id` is only set when the project's category is for clients. `tasks.project_id` is NULL for a **Misc task**
-  (small everyday jobs like "update Windows", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
+  (to-dos that need no project, like "pay a bill", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
   ("General tasks") on the sidebar, the page title and in sentences, `MISC_LABEL` ("General") where a project name
   would be; the code, the `misc` kind and the `/misc` route keep "Misc" (nothing stored uses the label). A Misc task is just a title, priority, optional
   due date, mentions and done state: `taskValues()` in `db.ts` drops its milestone and turns `in_progress` into
