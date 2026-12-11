@@ -1,6 +1,6 @@
 {
   "name": "milestonespace",
-  "version": "0.2.0",
+  "version": "0.3.0-beta.1",
   "description": "Your own workspace for managing projects, clients, tasks, and progress.",
   "type": "module",
   "scripts": {
