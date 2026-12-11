@@ -198,6 +198,14 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   completed projects from lists when "Move to Archive" is on, and the Today greeting uses `display_name`.
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
   (every 15 min) from `+layout.svelte`; it keeps running while hidden in the tray.
+- Update check (`src/lib/updates.svelte.ts`): the main window asks the GitHub API for the latest release 20 s after
+  start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check now). A newer one
+  shows a toast with Download, which opens the release page; installing stays manual. No updater plugin or keys.
+- Send feedback (`src/lib/feedback.svelte.ts`, `FeedbackDialog.svelte` in `+layout.svelte`): Problem / Idea / Other,
+  a message and an optional reply email, posted to Web3Forms (`FEEDBACK_ACCESS_KEY`), which emails the developer;
+  "Report on GitHub instead" opens a prefilled issue. With no key only the GitHub link shows. Opened from Settings ›
+  About and the Report button every `toast.error` has (the error goes along). A failed send shows in the dialog,
+  not as an error toast.
 - Uncaught promise rejections show as an error toast from `+layout.svelte`, so pages don't
   need their own try/catch.
 - `+layout.svelte` blocks WebView2's right-click menu in every window except in text fields (Cut / Copy /

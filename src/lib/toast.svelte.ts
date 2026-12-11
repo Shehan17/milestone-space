@@ -4,6 +4,8 @@
  * seconds (hovering pauses that); errors stay until closed.
  */
 
+import { openFeedback } from "./feedback.svelte";
+
 export type ToastKind = "success" | "info" | "error";
 
 export interface ToastAction {
@@ -50,9 +52,13 @@ export function errorText(error: unknown): string {
 export const toast = {
   success: (message: string, options?: Options) => show("success", message, options),
   info: (message: string, options?: Options) => show("info", message, options),
-  /** Stays until closed. `error` (optional) is shown in small print under the message. */
-  error: (message: string, error?: unknown) =>
-    show("error", message, { detail: error === undefined ? undefined : errorText(error) }),
+  /** Stays until closed. `error` (optional) is shown in small print under the message. Report sends it to the developer. */
+  error: (message: string, error?: unknown) => {
+    const detail = error === undefined ? undefined : errorText(error);
+    const report = () => openFeedback("bug", detail ? `${message}
+${detail}` : message);
+    return show("error", message, { detail, action: { label: "Report", run: report } });
+  },
   /** "Task deleted" with an Undo button (Ctrl+Z works too). `undo` puts things back and reloads. */
   undo: (message: string, undo: () => unknown) => show("info", message, { action: { label: "Undo", run: undo } }, true),
 };

@@ -17,7 +17,8 @@
   import TemplateManager from "$lib/components/settings/TemplateManager.svelte";
   import TimeSelect from "$lib/components/settings/TimeSelect.svelte";
   import { getCategories } from "$lib/db";
-  import { formatDate } from "$lib/dates";
+  import { formatDate, formatDateTime } from "$lib/dates";
+  import { openFeedback } from "$lib/feedback.svelte";
   import { inQuietHours, sendTestNotification } from "$lib/notifications";
   import {
     START_PAGES,
@@ -35,6 +36,7 @@
   } from "$lib/settings.svelte";
   import { ACCENTS, THEMES, applyAppearance, getTheme, setTheme, type Theme, type ThemeId } from "$lib/theme";
   import { toast } from "$lib/toast.svelte";
+  import { checkForUpdates, openReleasePage, update } from "$lib/updates.svelte";
   import { PRIORITIES, PRIORITY_LABELS, validCategoryId, type Category } from "$lib/types";
 
   const isDev = import.meta.env.DEV;
@@ -65,6 +67,22 @@
     categories = await getCategories();
     settings.default_category_id = validCategoryId(settings.default_category_id, categories);
   });
+
+  // ----- About -----
+
+  function updateText(): string {
+    const checked = update.checkedAt ? ` Checked ${formatDateTime(update.checkedAt)}.` : "";
+    switch (update.status) {
+      case "available":
+        return `Version ${update.latest} is available. Download it and run the installer: it updates this copy and keeps your data.`;
+      case "current":
+        return `You have the latest version.${checked}`;
+      case "error":
+        return `Couldn't reach GitHub. Check your internet connection and try again.`;
+      default:
+        return "Downloads come from the GitHub releases page.";
+    }
+  }
 
   // Reset all settings (not the data): asks first, then offers Undo.
   let resetOpen = $state(false);
@@ -577,6 +595,31 @@
         <SettingsCard>
           <SettingRow label="MilestoneSpace" description="Your own workspace for projects, milestones, tasks and deadlines.">
             <span class="text-xs text-muted tabular-nums">Version {version}{isDev ? " (development build)" : ""}</span>
+          </SettingRow>
+          <SettingRow label="Updates" description={updateText()}>
+            {#if update.status === "available"}
+              <button type="button" class="btn btn-primary" onclick={openReleasePage}>
+                <Icon name="external" size={14} />Download {update.latest}
+              </button>
+            {:else}
+              <button type="button" class="btn btn-secondary" disabled={update.status === "checking"} onclick={checkForUpdates}>
+                {update.status === "checking" ? "Checking…" : "Check now"}
+              </button>
+            {/if}
+          </SettingRow>
+          <SettingRow
+            label="Check for updates automatically"
+            description={isDev
+              ? "Only in the installed app. Check now still works here."
+              : "Asks GitHub once a day whether there is a newer version. Nothing else is sent."}
+            toggle
+          >
+            <input type="checkbox" class="switch" bind:checked={settings.check_for_updates} />
+          </SettingRow>
+          <SettingRow label="Send feedback" description="Found a problem or have an idea? Tell the developer.">
+            <button type="button" class="btn btn-secondary" onclick={() => openFeedback()}>
+              <Icon name="mail" size={14} />Send feedback
+            </button>
           </SettingRow>
           <SettingRow label="Website" description="shehan17.github.io/milestone-space">
             <button type="button" class="btn btn-secondary" onclick={() => openUrl(WEBSITE_URL)}>

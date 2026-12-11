@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import FeedbackDialog from "$lib/components/FeedbackDialog.svelte";
   import QuickAdd from "$lib/components/QuickAdd.svelte";
   import ShortcutsHelp from "$lib/components/ShortcutsHelp.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
@@ -16,6 +17,7 @@
   import { checkNotifications } from "$lib/notifications";
   import { settings } from "$lib/settings.svelte";
   import { handleGlobalKey } from "$lib/shortcuts.svelte";
+  import { checkForUpdatesQuietly } from "$lib/updates.svelte";
   import { applyAppearance, followThemeChanges } from "$lib/theme";
   import { toast } from "$lib/toast.svelte";
 
@@ -53,7 +55,7 @@
     // The widget opens a page here (open_main in src-tauri/src/lib.rs).
     const stopNavigate = bare ? undefined : listen<string>("navigate", ({ payload }) => goto(payload));
 
-    // Reminders and automatic backups run in the main window, which stays alive in the tray.
+    // Reminders, automatic backups and update checks run in the main window, which stays alive in the tray.
     // A failed check is logged rather than shown, and tried again on the next round.
     const timers: ReturnType<typeof setInterval>[] = [];
     if (!bare) {
@@ -61,6 +63,11 @@
       const backup = () => runAutoBackup().catch((e) => console.error("Auto backup:", e));
       timers.push(setTimeout(notifications, 5_000), setInterval(notifications, 60_000));
       timers.push(setTimeout(backup, 30_000), setInterval(backup, 15 * 60_000));
+      // Not in dev: the dev build would always look out of date or up to date, whatever is being worked on.
+      const updates = () => {
+        if (settings.check_for_updates && !import.meta.env.DEV) checkForUpdatesQuietly();
+      };
+      timers.push(setTimeout(updates, 20_000), setInterval(updates, 24 * 60 * 60_000));
     }
 
     return () => {
@@ -90,6 +97,7 @@
   </div>
 
   <QuickAdd />
+  <FeedbackDialog />
   <ShortcutsHelp />
   <Toaster />
 {/if}
