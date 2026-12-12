@@ -164,7 +164,7 @@
       close();
       notifyDataChanged();
       toast.success(`Project “${value}” created`);
-      await goto(`/projects/${id}`);
+      await goto(`/projects/${id}?tab=tasks`);
     }
   }
 </script>

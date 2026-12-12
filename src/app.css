@@ -511,6 +511,16 @@
   .card-title {
     @apply flex min-w-0 items-center gap-2 text-base font-semibold text-strong;
   }
+  /*
+   * Settings cards: a line between the visible rows (rows hidden by the search leave no double line). While
+   * searching, a card or section with no matching setting left is hidden (search.svelte.ts).
+   */
+  .settings-rows > [data-setting]:not([hidden]) ~ [data-setting]:not([hidden]) {
+    @apply border-t border-line;
+  }
+  .settings-searching :is(.settings-card, .settings-section):not(:has([data-setting]:not([hidden]))) {
+    display: none;
+  }
   .count {
     @apply font-normal text-faint tabular-nums;
   }

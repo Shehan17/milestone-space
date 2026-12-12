@@ -227,6 +227,10 @@ export const shortcutGroups = (): { title: string; items: ShortcutInfo[] }[] => 
     ],
   },
   {
+    title: "Settings",
+    items: [{ keys: [["/"]], label: "Search settings" }],
+  },
+  {
     title: "Forms",
     items: [
       { keys: [["Enter"]], label: "Save (in a one-line field)" },
