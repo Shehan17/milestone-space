@@ -54,6 +54,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   can miss changes). Rust (`src-tauri/src/data.rs`) names files, prunes old `milestonespace-backup-*.db`
   files only, and swaps the file on restore after the frontend closes the pool and saves a
   `tracker.db.backup-before-restore-<time>` copy.
+  Settings › Data and backup › Delete all data (`deleteEverything()`) makes a normal backup first (nothing is
+  deleted if it fails), then `deleteAllData()` empties every `EXPORT_TABLES` table in one `execute()` with foreign
+  keys off and puts back the starting categories (Personal 2, Study 3, Freelance 1). Settings stay; the dialog
+  needs DELETE typed.
 - Before editing the user's data directly, close the app and copy `tracker.db` to a
   `tracker.db.backup-<reason>` file next to it. Node 24's built-in `node:sqlite`
   (`DatabaseSync`) works for reading/writing it; there is no sqlite3 CLI.
@@ -199,8 +203,14 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   shortcut to `shortcutGroups()` (the `?` dialog and Settings list it). Delete on a focused task
   deletes it with Undo.
 - The project page keeps its tab in the URL (`/projects/5?tab=tasks`); link straight to a tab. Settings
-  likewise shows one section at a time (`/settings?section=data`, `SECTIONS` in its page), each made of
-  `SettingsCard`s of `SettingRow`s.
+  likewise shows one section at a time (`/settings?section=data`, `SECTIONS` in its page, grouped Preferences /
+  Work / App in `SettingsNav`; `window` is Window and widget: sidebar, title bar clock, Today widget). Each section
+  is its own component in `src/lib/components/settings/` (`GeneralSettings`, `AppearanceSettings`, ...) made of
+  `SettingsCard`s (optional `icon`, header `actions`, `tone="danger"`) of `SettingRow`s (`keywords`, `leading`)
+  and `SettingBlock`s (non-row content). It reopens on the last section used (`localStorage` `settings-section`; a `?section=` link wins). Search (`/` focuses it): every section is shown stacked and each row or
+  block hides itself when the query doesn't match its label, description, keywords or section name
+  (`search.svelte.ts`); empty cards and sections hide via `.settings-searching` in app.css. Give every new setting
+  a few `keywords`.
 - Settings that pages must respect: `sidebar_new_button` hides the sidebar's New button (N still works) and
   `sidebar_capture_tip` its "Capture from anywhere" card (the card's × turns it off); `formatDate`/`formatTime` follow the date/time format, new drafts
   use `emptyProject()` / `emptyTask()` (default category / priority), `isArchived(project)` hides
@@ -208,7 +218,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
   (every 15 min) from `+layout.svelte`; it keeps running while hidden in the tray.
 - Update check (`src/lib/updates.svelte.ts`): the main window asks the GitHub API for the latest release 20 s after
-  start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check now). A newer one
+  start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check for updates). A newer one
   shows a toast with Download, which opens the release page; installing stays manual. No updater plugin or keys.
   A full version asks for `/releases/latest` (no prereleases); a beta (version with `-`) lists recent releases and
   takes the newest, betas included. `isNewer()` follows semver, so 0.3.0 beats 0.3.0-beta.2.

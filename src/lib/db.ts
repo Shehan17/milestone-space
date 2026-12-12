@@ -1042,6 +1042,61 @@ export const EXPORT_TABLES = [
   "project_templates",
 ] as const;
 
+export interface DataCounts {
+  projects: number;
+  milestones: number;
+  tasks: number;
+  people: number;
+  notes: number;
+  inbox: number;
+  templates: number;
+}
+
+/** How much there is, for the Delete all data dialog (stashed tasks and ideas included). */
+export async function getDataCounts(): Promise<DataCounts> {
+  const db = await getDb();
+  const [row] = await db.select<DataCounts[]>(
+    `SELECT (SELECT COUNT(*) FROM projects) AS projects,
+       (SELECT COUNT(*) FROM milestones) AS milestones,
+       (SELECT COUNT(*) FROM tasks) AS tasks,
+       (SELECT COUNT(*) FROM clients) AS people,
+       (SELECT COUNT(*) FROM notes) AS notes,
+       (SELECT COUNT(*) FROM inbox_items) AS inbox,
+       (SELECT COUNT(*) FROM project_templates) AS templates`
+  );
+  return row;
+}
+
+/**
+ * Empties every table (EXPORT_TABLES) and puts back the starting categories, as a new database has them
+ * (migrations v14, v17–v20). Settings live in settings.json and aren't touched. One execute() with foreign keys
+ * off, like migrationSql(): the pool's connections have them on, and the order of the deletes then wouldn't
+ * matter anyway. Back up first (deleteEverything() in backup.svelte.ts).
+ */
+export async function deleteAllData(): Promise<void> {
+  const db = await getDb();
+  await db.execute(`PRAGMA foreign_keys = OFF;
+BEGIN;
+DELETE FROM tasks;
+DELETE FROM milestones;
+DELETE FROM notes;
+DELETE FROM project_notes;
+DELETE FROM project_links;
+DELETE FROM project_details;
+DELETE FROM projects;
+DELETE FROM project_templates;
+DELETE FROM clients;
+DELETE FROM inbox_items;
+DELETE FROM categories;
+INSERT INTO categories (id, key, name, description, builtin, for_clients, icon, sort_order) VALUES
+  (2, 'personal', 'Personal', 'Projects for yourself: side projects, hobbies and things you build for fun', 1, 0, 'user', 0),
+  (3, 'study', 'Study', 'Things you''re learning, from uni assignments and exams to online courses and practice projects', 1, 0, 'graduation-cap', 1),
+  (1, 'client', 'Freelance', 'Client work you get paid for', 1, 1, 'briefcase', 2);
+DELETE FROM sqlite_sequence WHERE name <> 'categories';
+COMMIT;
+PRAGMA foreign_keys = ON;`);
+}
+
 /** Every row of every table, as stored, for the JSON export. */
 export async function getAllData(): Promise<Record<(typeof EXPORT_TABLES)[number], Record<string, unknown>[]>> {
   const db = await getDb();

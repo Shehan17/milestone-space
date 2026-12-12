@@ -5,7 +5,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { backupDatabaseTo, closeDatabase, getAllData, getProjects, getStashedTasks, getTasks } from "./db";
+import { backupDatabaseTo, closeDatabase, deleteAllData, getAllData, getProjects, getStashedTasks, getTasks } from "./db";
 import { settings, updateSettings } from "./settings.svelte";
 import { STATUS_LABELS, TASK_STATUS_LABELS, PRIORITY_LABELS } from "./types";
 
@@ -82,6 +82,23 @@ export async function restoreBackup(path: string): Promise<string> {
   await closeDatabase();
   await invoke("restore_backup", { path });
   return safetyCopy;
+}
+
+/**
+ * Deletes all data (Settings → Data and backup → Delete all data). A normal backup is made first, so
+ * Restore from a backup brings it back; if that fails, nothing is deleted. Settings stay, except the default
+ * category, which goes back to Personal with the categories. Reload the page afterwards. Returns the backup's path.
+ */
+export async function deleteEverything(): Promise<string> {
+  let path: string;
+  try {
+    path = await backupNow();
+  } catch (e) {
+    throw new Error(`The backup didn't work, so nothing was deleted: ${e}`);
+  }
+  await deleteAllData();
+  await updateSettings({ default_category_id: 2 });
+  return path;
 }
 
 // ---------- Export ----------
