@@ -174,8 +174,8 @@
     if (template) await addOutlineToProject(id, parseOutline(template.outline), settings.default_priority);
     formOpen = false;
     toast.success(`Project “${draft.name.trim()}” created`);
-    // Straight into the new project, where its milestones and tasks get added.
-    await goto(`/projects/${id}`);
+    // Straight into the new project's Tasks tab, where its first tasks get added.
+    await goto(`/projects/${id}?tab=tasks`);
   }
 
   useShortcuts({ n: openNew });
