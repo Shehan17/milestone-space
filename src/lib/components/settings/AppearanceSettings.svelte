@@ -124,12 +124,4 @@
   >
     <Tabs options={doneToggleOptions} bind:value={settings.done_toggle_side} label="Done toggle" />
   </SettingRow>
-  <SettingRow
-    label="Page descriptions"
-    description="The line under each page title."
-    keywords="subtitle"
-    toggle
-  >
-    <input type="checkbox" class="switch" bind:checked={settings.page_descriptions} />
-  </SettingRow>
 </SettingsCard>

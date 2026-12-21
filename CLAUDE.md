@@ -126,7 +126,12 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   Milestones follow their tasks: every task write in `db.ts` calls `syncMilestones()`, which marks a milestone done
   when all its (unstashed) tasks are done and open again when one isn't, with a "Milestone reached" toast. A milestone
   with no tasks is ticked by hand; `setMilestoneDone(id, true)` also completes its open tasks and returns an Undo.
+  A milestone card's Add tasks dialog (Milestones tab) picks from the project's tasks with no milestone
+  (`setTasksMilestone(ids, id)`, with Undo) or makes a new task in it.
   Existing milestones aren't recomputed until one of their tasks changes.
+  A milestone has an optional `start_date` (v22) next to `due_date`: `MilestoneForm` won't save a due date before
+  it, and the card shows it with `startText()` ("Starts tomorrow", "Started 3 Nov"). Sorting, Coming up and
+  reminders still use only `due_date`.
   `tasks.stashed_at` (v11) parks a task in its project's **Stash** (a section under the Tasks tab), or for a Misc
   task the General tasks page's: `getTasks()` and the project counts leave stashed tasks out, so they vanish from
   every list, Today, reminders and the widget; `getStashedTasks(projectId)` lists them (`null`: the Misc ones).
@@ -202,6 +207,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `useShortcuts({ n: openNew })`, task rows handle their own keys in `TaskRow`. Add every new
   shortcut to `shortcutGroups()` (the `?` dialog and Settings list it). Delete on a focused task
   deletes it with Undo.
+- The project page's Overview works without dates or milestones: **Up next** is every open task (`TaskRow`), ranked
+  overdue → in progress → planned for today → other dated → undated (then date, priority, id), the first 5 plus
+  "N more", with a one-line add field at the bottom. While a project has no tasks (none stashed either), a
+  "Get this project going" card replaces the tiles and Up next: the add field, then optional milestones, deadline and folder.
 - The project page keeps its tab in the URL (`/projects/5?tab=tasks`); link straight to a tab. Settings
   likewise shows one section at a time (`/settings?section=data`, `SECTIONS` in its page, grouped Preferences /
   Work / App in `SettingsNav`; `window` is Window and widget: sidebar, title bar clock, Today widget). Each section
@@ -243,6 +252,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `widget_win.rs` (Windows only) keeps it on screen through Win+D: Win32 event hooks undo its minimize and raise it
   while the desktop is in front (through Tauri's on-top/bottom setters, since tao forces a bottom window back down),
   then check once more 250 ms after the last event, since Show desktop's events come in no fixed order.
+  While quick capture is open the widget (if on) is raised just under the box and goes back to its layer when the box
+  hides, so every hide goes through Rust (`hide_quick`; the box calls `hideQuickCapture()`, never `appWindow.hide()`)
+  and `widget_win::set_quick_open`.
   `tauri-plugin-window-state` keeps only its position and size (`window-state.json` / `window-state-dev.json`
   in the app config folder); the widget calls `save_widget_state` after a move or resize.
 - Closing `main` hides it to the tray (Quit is in the tray menu), unless "Close to tray" is off.
@@ -259,7 +271,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   on, rewriting the Run entry with the current exe path on every start (`configure_autostart`), so a reinstall
   to another folder doesn't leave it pointing at a missing file.
 - Windows talk through the `inbox-changed` event (`src/lib/inbox.svelte.ts`).
-- `open_in_vscode` command runs `code.cmd <folder>`; "Open folder" uses the opener plugin (`src/lib/system.ts`).
+- The project header's GitHub button (R) opens `repoLink()` (`src/lib/links.ts`): the first GitHub-type link in
+  Notes & links, else the first GitHub / GitLab / Bitbucket URL. `ProjectLinks`' `onchange` keeps it current.
+- `open_in_vscode` command runs `code.cmd <folder>`, `open_in_terminal` opens Windows Terminal there (`wt.exe -d`, else PowerShell); "Open folder" uses the opener plugin (`src/lib/system.ts`).
 
 ## Style
 
@@ -323,7 +337,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   use `lg:`/`xl:` to hide secondary columns and button labels when space is short.
 - Every project has a color; show it with `ProjectDot` (small rounded square) next to project names, or
   `ProjectAvatar` (first letter on a tint) on cards and headers. `Tabs` is a segmented control
-  (`variant="underline"` for the project page tabs); `PageHeader` takes `eyebrow`, `back` and `narrow`.
+  (`variant="underline"` for the project page tabs); `PageHeader` takes `eyebrow`, `back` and `narrow`;
+  `help` is the page's description, shown in a `HelpTip` tooltip from a ? after the title (no line under it; only
+  Today's live status uses `subtitle`).
 
 ## Website
 

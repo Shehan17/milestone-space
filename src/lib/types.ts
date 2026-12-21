@@ -60,7 +60,7 @@ export function inShownProject(task: { project_id: number | null }, shownProject
   return task.project_id === null || shownProjectIds.has(task.project_id);
 }
 
-const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+export const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
 /** Sort order for tasks: higher priority first, then earlier due date (no date last). */
 export function byUrgency(a: Task, b: Task): number {
@@ -204,6 +204,8 @@ export interface MilestoneInput {
   project_id: number;
   title: string;
   description: string;
+  /** When work on it begins (v22). Optional, and never after due_date (MilestoneForm checks). */
+  start_date: string | null;
   due_date: string | null;
 }
 

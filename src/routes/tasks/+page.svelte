@@ -209,7 +209,7 @@
   useShortcuts({ n: openNew });
 </script>
 
-<PageHeader title="All tasks" subtitle="Every task from your projects, with your General tasks last. Use the sun to add one to today's plan.">
+<PageHeader title="All tasks" help="Every task from your projects, with your General tasks last. Use the sun to add one to today's plan.">
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openNew} title="New task (N)">
       <Icon name="plus" size={18} />New task

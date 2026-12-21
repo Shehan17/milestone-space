@@ -34,7 +34,7 @@
   } from "$lib/quickadd.svelte";
   import { ms } from "$lib/motion";
   import { isArchived } from "$lib/settings.svelte";
-  import { openInMain } from "$lib/system";
+  import { hideQuickCapture, openInMain } from "$lib/system";
   import { MISC_LABEL, type Client, type Milestone, type Project } from "$lib/types";
 
   const appWindow = getCurrentWindow();
@@ -159,7 +159,7 @@
         focusInput();
         await loadData();
       } else {
-        hideTimer = setTimeout(() => appWindow.hide(), HIDE_AFTER_BLUR_MS);
+        hideTimer = setTimeout(hideQuickCapture, HIDE_AFTER_BLUR_MS);
       }
     });
     return () => {
@@ -240,7 +240,7 @@
   function onkeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
       event.preventDefault();
-      appWindow.hide();
+      hideQuickCapture();
     }
   }
 

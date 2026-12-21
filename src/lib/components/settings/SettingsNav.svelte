@@ -131,9 +131,9 @@
         onkeydown={(e) => onTabKeydown(e, i)}
       >
         <span
-          class="transition-control hidden size-7 shrink-0 place-items-center rounded-control lg:grid {selected
-            ? 'bg-accent/12 text-accent-text'
-            : 'border border-line bg-surface'}"
+          class="transition-control hidden size-7 shrink-0 place-items-center rounded-control border lg:grid {selected
+            ? 'border-transparent bg-accent/12 text-accent-text'
+            : 'border-line bg-surface'}"
         >
           <Icon name={item.icon} size={15} />
         </span>

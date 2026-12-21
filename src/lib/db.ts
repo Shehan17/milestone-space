@@ -531,16 +531,16 @@ export async function getMilestones(projectId?: number): Promise<Milestone[]> {
 export async function addMilestone(input: MilestoneInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "INSERT INTO milestones (project_id, title, description, due_date) VALUES ($1, $2, $3, $4)",
-    [input.project_id, input.title.trim(), input.description.trim(), dateOrNull(input.due_date)]
+    "INSERT INTO milestones (project_id, title, description, start_date, due_date) VALUES ($1, $2, $3, $4, $5)",
+    [input.project_id, input.title.trim(), input.description.trim(), dateOrNull(input.start_date), dateOrNull(input.due_date)]
   );
 }
 
 export async function updateMilestone(id: number, input: MilestoneInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "UPDATE milestones SET project_id = $1, title = $2, description = $3, due_date = $4 WHERE id = $5",
-    [input.project_id, input.title.trim(), input.description.trim(), dateOrNull(input.due_date), id]
+    "UPDATE milestones SET project_id = $1, title = $2, description = $3, start_date = $4, due_date = $5 WHERE id = $6",
+    [input.project_id, input.title.trim(), input.description.trim(), dateOrNull(input.start_date), dateOrNull(input.due_date), id]
   );
 }
 
@@ -710,6 +710,27 @@ export async function setTasksPlanned(ids: number[], day: string | null): Promis
   const db = await getDb();
   const placeholders = ids.map((_, i) => `$${i + 2}`).join(", ");
   await db.execute(`UPDATE tasks SET planned_for = $1 WHERE id IN (${placeholders})`, [day, ...ids]);
+}
+
+/** Moves tasks onto a milestone (null: off any). Undo puts each back on the milestone it had. */
+export async function setTasksMilestone(ids: number[], milestoneId: number | null): Promise<Undo> {
+  if (ids.length === 0) return async () => {};
+  const db = await getDb();
+  const inList = ids.map((_, i) => `$${i + 1}`).join(", ");
+  const before = await db.select<{ id: number; milestone_id: number | null }[]>(
+    `SELECT id, milestone_id FROM tasks WHERE id IN (${inList})`,
+    ids
+  );
+  const placeholders = ids.map((_, i) => `$${i + 2}`).join(", ");
+  await db.execute(`UPDATE tasks SET milestone_id = $1 WHERE id IN (${placeholders})`, [milestoneId, ...ids]);
+  const touched = [milestoneId, ...before.map((t) => t.milestone_id)];
+  await syncMilestones(touched);
+  return async () => {
+    for (const t of before) {
+      await db.execute("UPDATE tasks SET milestone_id = $1 WHERE id = $2", [t.milestone_id, t.id]);
+    }
+    await syncMilestones(touched);
+  };
 }
 
 /** Deleting the last open task completes its milestone; Undo opens it again. */

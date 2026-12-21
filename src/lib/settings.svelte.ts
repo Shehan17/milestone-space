@@ -48,8 +48,6 @@ export interface Settings {
   accent: AccentId;
   density: Density;
   font_size: FontSize;
-  /** The line under each page title that explains the page. */
-  page_descriptions: boolean;
   /** Which end of a task row the round done toggle sits at. */
   done_toggle_side: DoneToggleSide;
   date_format: DateFormat;
@@ -111,7 +109,6 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: "theme",
   density: "compact",
   font_size: "default",
-  page_descriptions: true,
   done_toggle_side: "right",
   date_format: "d MMM yyyy",
   time_format: "12h",

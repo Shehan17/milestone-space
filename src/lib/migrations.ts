@@ -404,6 +404,11 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE inbox_items ADD COLUMN stashed_at TEXT;
   `,
+
+  // v22: milestones get a start date next to their due date (optional, like it).
+  `
+  ALTER TABLE milestones ADD COLUMN start_date TEXT;
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

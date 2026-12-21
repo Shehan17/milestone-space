@@ -16,7 +16,13 @@
   import Modal from "./Modal.svelte";
   import Skeleton from "./Skeleton.svelte";
 
-  let { projectId }: { projectId: number } = $props();
+  interface Props {
+    projectId: number;
+    /** After every load, so the project page's header (its repo button) sees new links. */
+    onchange?: (links: ProjectLink[]) => void;
+  }
+
+  let { projectId, onchange }: Props = $props();
 
   const TYPE_ICONS: Record<LinkType, IconName> = {
     github: "github",
@@ -34,6 +40,7 @@
   async function load() {
     links = await getProjectLinks(projectId);
     loaded = true;
+    onchange?.(links);
   }
 
   $effect(() => {

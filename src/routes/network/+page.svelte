@@ -119,7 +119,7 @@
   useShortcuts({ n: openNew });
 </script>
 
-<PageHeader narrow title="Network" subtitle="Your clients, your team and anyone else you work with. Put them on tasks to find what's with whom.">
+<PageHeader narrow title="Network" help="Your clients, your team and anyone else you work with. Put them on tasks to find what's with whom.">
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openNew} title="{NEW_LABELS[tab]} (N)">
       <Icon name="plus" size={18} />{NEW_LABELS[tab]}

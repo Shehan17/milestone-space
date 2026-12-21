@@ -166,7 +166,7 @@
 <PageHeader
   narrow
   title={MISC_PAGE}
-  subtitle="To-dos that don't need a project, like cancelling a subscription, paying a bill or setting up a new project. Use the sun to add one to today's plan."
+  help="To-dos that don't need a project, like cancelling a subscription, paying a bill or setting up a new project. Use the sun to add one to today's plan."
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">
