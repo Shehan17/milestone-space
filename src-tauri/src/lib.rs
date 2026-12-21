@@ -52,21 +52,41 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// Shows the quick capture box (route /quick), or hides it if it's already in front.
+/// The quick capture box (route /quick).
+const QUICK: &str = "quick";
+
+/// Raises the Today widget (if it's on) while the quick capture box is open, and puts it back after.
+fn quick_opened(app: &AppHandle, open: bool) {
+    #[cfg(windows)]
+    widget_win::set_quick_open(app, open);
+    #[cfg(not(windows))]
+    let _ = (app, open);
+}
+
+/// Hides the quick capture box, and the widget goes back to its layer.
+fn hide_quick(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(QUICK) {
+        let _ = window.hide();
+    }
+    quick_opened(app, false);
+}
+
+/// Shows the quick capture box, or hides it if it's already in front.
 /// The window is created on first use and then only hidden, so later opens are instant.
 fn toggle_quick_capture(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("quick") {
+    if let Some(window) = app.get_webview_window(QUICK) {
         if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
-            let _ = window.hide();
+            hide_quick(app);
         } else {
             let _ = window.center();
             let _ = window.show();
             let _ = window.set_focus();
+            quick_opened(app, true);
             focus_quick(&window);
         }
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "quick", WebviewUrl::App("quick".into()))
+    let built = WebviewWindowBuilder::new(app, QUICK, WebviewUrl::App("quick".into()))
         .title("Quick capture")
         .inner_size(680.0, 160.0)
         .resizable(false)
@@ -77,7 +97,10 @@ fn toggle_quick_capture(app: &AppHandle) {
         .focused(true)
         .build();
     match built {
-        Ok(window) => focus_quick(&window),
+        Ok(window) => {
+            quick_opened(app, true);
+            focus_quick(&window);
+        }
         Err(e) => eprintln!("Couldn't open the quick capture window: {e}"),
     }
 }
@@ -203,6 +226,13 @@ async fn save_widget_state(app: AppHandle) -> Result<(), String> {
     app.save_window_state(WIDGET_STATE).map_err(|e| e.to_string())
 }
 
+/// Hides the quick capture box (Esc, or it lost the focus). Through here rather than the window API, so
+/// the widget goes back to its layer.
+#[tauri::command]
+async fn hide_quick_capture(app: AppHandle) {
+    hide_quick(&app);
+}
+
 /// Brings the main window to the front, on `path` if given (the widget opens a task's project).
 #[tauri::command]
 async fn open_main(app: AppHandle, path: Option<String>) {
@@ -229,6 +259,33 @@ fn open_in_vscode(path: String) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| {
         format!("Couldn't start VS Code ({e}). Make sure the `code` command is installed: in VS Code, run \"Shell Command: Install 'code' command in PATH\".")
     })
+}
+
+/// Opens a terminal in a folder: Windows Terminal if it's installed, else PowerShell in its own console.
+#[tauri::command]
+fn open_in_terminal(path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).is_dir() {
+        return Err(format!("Folder not found: {path}"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if std::process::Command::new("wt.exe").arg("-d").arg(&path).spawn().is_ok() {
+            return Ok(());
+        }
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        std::process::Command::new("powershell.exe")
+            .arg("-NoExit")
+            .current_dir(&path)
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Couldn't open a terminal ({e})."))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Opening a terminal is only supported on Windows.".into())
+    }
 }
 
 #[tauri::command]
@@ -323,7 +380,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(WIDGET_STATE)
-                .with_denylist(&["main", "quick"])
+                .with_denylist(&["main", QUICK])
                 .with_filename(if cfg!(debug_assertions) { "window-state-dev.json" } else { "window-state.json" })
                 .build(),
         )
@@ -338,12 +395,14 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             open_in_vscode,
+            open_in_terminal,
             get_settings,
             save_settings,
             set_quick_capture_keys,
             set_widget_shown,
             set_widget_on_top,
             save_widget_state,
+            hide_quick_capture,
             open_main,
             data::app_paths,
             data::new_backup_path,
@@ -429,6 +488,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Closed some other way (Alt+F4): the widget mustn't stay raised.
+            if window.label() == QUICK {
+                if let WindowEvent::Destroyed = event {
+                    quick_opened(window.app_handle(), false);
+                }
+            }
             // Alt+F4 on the widget turns it off like "Hide widget" (it stays a hidden window), so the
             // setting, the tray check and the Today button stay right.
             if window.label() == WIDGET {

@@ -144,7 +144,7 @@
   useShortcuts({ n: openNew });
 </script>
 
-<PageHeader narrow title="Categories" subtitle="Group your projects. This order is used everywhere: the Projects page tabs and every category list.">
+<PageHeader narrow title="Categories" help="Group your projects. This order is used everywhere: the Projects page tabs and every category list.">
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openNew} title="New category (N)">
       <Icon name="plus" size={18} />New category

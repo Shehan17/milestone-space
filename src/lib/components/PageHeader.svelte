@@ -1,15 +1,19 @@
 <!--
   The top of every page: a large title with a line under it, and the page's main buttons on the right,
   level with the title. When there isn't room, the buttons wrap under it.
+  With `leading` (an avatar: project and person pages) the avatar, title and meta stay together as one block and
+  the buttons sit beside the whole block or wrap under it, so the avatar always spans the title and meta.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { settings } from "$lib/settings.svelte";
+  import HelpTip from "./HelpTip.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
     title: string;
-    /** What the page is for. Hidden when Settings → Appearance → Page descriptions is off. */
+    /** What the page is for, in a tooltip from the ? after the title. */
+    help?: string;
+    /** A line under the title that's always shown (Today's status). */
     subtitle?: string;
     /** A small line above the title. */
     eyebrow?: string;
@@ -24,7 +28,7 @@
     narrow?: boolean;
   }
 
-  let { title, subtitle, eyebrow, meta, leading, back, actions, narrow = false }: Props = $props();
+  let { title, help, subtitle, eyebrow, meta, leading, back, actions, narrow = false }: Props = $props();
 </script>
 
 <header class="page {narrow ? 'page-narrow' : ''} {back ? 'pt-6' : 'pt-9'} pb-2">
@@ -36,21 +40,35 @@
       <Icon name="back" size={16} />{back.label}
     </a>
   {/if}
-  <div class="flex min-w-0 items-center gap-3.5">
-    {#if leading}{@render leading()}{/if}
-    <div class="min-w-0 flex-1">
-      {#if eyebrow}<p class="mb-1 text-ui text-faint">{eyebrow}</p>{/if}
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <h1 class="min-w-48 flex-1 truncate text-title font-semibold text-strong" {title}>{title}</h1>
-        {#if actions}
-          <div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
-        {/if}
+  {#if leading}
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+      <div class="flex min-w-56 flex-1 items-center gap-4">
+        {@render leading()}
+        <div class="min-w-0 flex-1">
+          {#if eyebrow}<p class="mb-1 text-ui text-faint">{eyebrow}</p>{/if}
+          <h1 class="truncate text-title font-semibold text-strong" {title}>{title}</h1>
+          {#if meta}<div class="mt-1.5">{@render meta()}</div>{/if}
+        </div>
       </div>
-      {#if meta}
-        <div class="mt-1.5">{@render meta()}</div>
-      {:else if subtitle && settings.page_descriptions}
-        <p class="mt-1.5 text-sm text-muted">{subtitle}</p>
+      {#if actions}
+        <div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
       {/if}
     </div>
-  </div>
+  {:else}
+    {#if eyebrow}<p class="mb-1 text-ui text-faint">{eyebrow}</p>{/if}
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div class="flex min-w-48 flex-1 items-center gap-1.5">
+        <h1 class="min-w-0 truncate text-title font-semibold text-strong" {title}>{title}</h1>
+        {#if help}<HelpTip text={help} />{/if}
+      </div>
+      {#if actions}
+        <div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
+      {/if}
+    </div>
+    {#if meta}
+      <div class="mt-1.5">{@render meta()}</div>
+    {:else if subtitle}
+      <p class="mt-1.5 text-sm text-muted">{subtitle}</p>
+    {/if}
+  {/if}
 </header>

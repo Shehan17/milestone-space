@@ -122,7 +122,7 @@
 <PageHeader
   narrow
   title="Inbox"
-  subtitle="Quick ideas land here. Turn each one into a task when you're ready, or delete it."
+  help="Quick ideas land here. Turn each one into a task when you're ready, or delete it."
 />
 
 <div class="page page-narrow space-y-4 pt-5 pb-12">

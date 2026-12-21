@@ -373,6 +373,23 @@
   .menu-item-active {
     @apply bg-hover text-strong;
   }
+  /* A short explanation floating under its button (HelpTip), fading in and out. */
+  .tooltip {
+    @apply max-w-80 rounded-item border border-line-strong bg-raised px-3 py-2 text-ui text-fg;
+    box-shadow: var(--overlay-shadow);
+    transition:
+      opacity 150ms var(--ease-ui),
+      display 150ms allow-discrete,
+      overlay 150ms allow-discrete;
+    &:not(:popover-open) {
+      opacity: 0;
+    }
+    @starting-style {
+      &:popover-open {
+        opacity: 0;
+      }
+    }
+  }
   /*
    * Selects draw the app's chevron and open a .menu-style list instead of Windows' own (customizable select,
    * Chromium 135+, which WebView2 has). An engine without it keeps the native control.

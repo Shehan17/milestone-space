@@ -181,7 +181,7 @@
   useShortcuts({ n: openNew });
 </script>
 
-<PageHeader title="Projects" subtitle="Each project holds its milestones, tasks and notes. Open one to work on it.">
+<PageHeader title="Projects" help="Each project holds its milestones, tasks and notes. Open one to work on it.">
   {#snippet actions()}
     <button type="button" class="btn btn-primary btn-lg" onclick={openNew} title="New project (N)">
       <Icon name="plus" size={18} />New project

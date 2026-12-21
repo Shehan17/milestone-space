@@ -54,6 +54,13 @@ export function deadlineText(date: string): string {
   return days < 7 ? relativeDays(days) : formatDate(date);
 }
 
+/** A start date as it reads in lists: "Starts tomorrow", "Starts 12 Nov", "Started 3 Nov". */
+export function startText(date: string): string {
+  const days = daysUntil(date);
+  if (days <= 0) return days === 0 ? "Starts today" : `Started ${formatDate(date)}`;
+  return `Starts ${days < 7 ? relativeDays(days) : formatDate(date)}`;
+}
+
 /** "Fri, 17 Oct": the date with its weekday, for tooltips and the date field. */
 export function formatWeekdayDate(date: string): string {
   const weekday = parseDate(date).toLocaleDateString("en", { weekday: "short" });

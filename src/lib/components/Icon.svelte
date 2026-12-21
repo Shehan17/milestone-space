@@ -28,10 +28,12 @@
     | "archive-restore"
     | "folder"
     | "code"
+    | "terminal"
     | "settings"
     | "alert"
     | "check-circle"
     | "info"
+    | "help"
     | "panel"
     | "keyboard"
     | "arrow-up"
@@ -183,6 +185,10 @@
   {:else if name === "code"}
     <path d="m16 18 6-6-6-6" />
     <path d="m8 6-6 6 6 6" />
+  {:else if name === "terminal"}
+    <path d="m7 11 2-2-2-2" />
+    <path d="M11 13h4" />
+    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
   {:else if name === "x"}
     <path d="M18 6 6 18" />
     <path d="m6 6 12 12" />
@@ -205,6 +211,10 @@
     <circle cx="12" cy="12" r="10" />
     <path d="M12 16v-4" />
     <path d="M12 8h.01" />
+  {:else if name === "help"}
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+    <path d="M12 17h.01" />
   {:else if name === "panel"}
     <rect width="18" height="18" x="3" y="3" rx="2" />
     <path d="M9 3v18" />

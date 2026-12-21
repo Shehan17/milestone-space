@@ -199,7 +199,7 @@
 {#if person}
   <PageHeader title={person.name} back={{ href: "/network", label: "Network" }}>
     {#snippet leading()}
-      <span class="grid size-11 shrink-0 place-items-center rounded-full bg-selected text-lg font-semibold text-fg" aria-hidden="true">
+      <span class="grid size-14 shrink-0 place-items-center rounded-full bg-selected text-figure font-semibold text-fg" aria-hidden="true">
         {person!.name.trim().charAt(0).toUpperCase() || "?"}
       </span>
     {/snippet}

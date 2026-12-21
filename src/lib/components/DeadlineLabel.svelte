@@ -3,7 +3,7 @@
   Close dates read relative ("tomorrow"), later ones as the date; the tooltip has the full date.
 -->
 <script lang="ts">
-  import { daysUntil, deadlineText, deadlineTone, formatWeekdayDate } from "$lib/dates";
+  import { daysUntil, deadlineText, deadlineTone, formatWeekdayDate, relativeDays } from "$lib/dates";
 
   interface Props {
     date: string | null;
@@ -15,9 +15,11 @@
     small?: boolean;
     /** Take the size of the line it sits in (the project page's header). */
     inherit?: boolean;
+    /** Always relative ("in 23 days"), for a spot that already shows the date. */
+    relative?: boolean;
   }
 
-  let { date, done = false, empty = "", small = false, inherit = false }: Props = $props();
+  let { date, done = false, empty = "", small = false, inherit = false, relative = false }: Props = $props();
 
   let size = $derived(inherit ? "" : small ? "text-2xs" : "text-xs");
 
@@ -34,6 +36,6 @@
   <span class="{size} whitespace-nowrap text-faint" title={formatWeekdayDate(date)}>{formatWeekdayDate(date)}</span>
 {:else}
   <span class="{size} whitespace-nowrap {toneClass[deadlineTone(daysUntil(date))]}" title="Due {formatWeekdayDate(date)}">
-    {deadlineText(date)}
+    {relative ? relativeDays(daysUntil(date)) : deadlineText(date)}
   </span>
 {/if}

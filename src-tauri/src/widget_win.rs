@@ -7,8 +7,10 @@
 //! front, e.g. the widget after it was moved), so when they stop the widget is checked once more
 //! against whatever is in front by then.
 //! The hooks only get events (no polling), on the main thread's message loop.
+//! While the quick capture box is open the widget is raised too, just under the box, and goes back to
+//! its layer when the box hides (`set_quick_open`, from lib.rs).
 
-use crate::{settings::SettingsState, WIDGET};
+use crate::{settings::SettingsState, QUICK, WIDGET};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering},
@@ -36,6 +38,8 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static WIDGET_HWND: AtomicIsize = AtomicIsize::new(0);
 /// The desktop is in front, so the widget is raised above it.
 static RAISED: AtomicBool = AtomicBool::new(false);
+/// The quick capture box is open, so the widget is raised just under it.
+static QUICK_OPEN: AtomicBool = AtomicBool::new(false);
 /// Counts the events, so only the last one of a burst leads to the settled check.
 static EVENTS: AtomicU32 = AtomicU32::new(0);
 /// How long after the last event the widget is checked again. Show desktop's events come well within it.
@@ -56,6 +60,16 @@ pub fn install(app: &AppHandle) {
 pub fn track(window: &WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
         WIDGET_HWND.store(hwnd.0 as isize, Ordering::Relaxed);
+    }
+}
+
+/// Raises the widget under the quick capture box while it's open, or puts it back on its layer.
+pub fn set_quick_open(app: &AppHandle, open: bool) {
+    if QUICK_OPEN.swap(open, Ordering::Relaxed) != open {
+        let _ = app.run_on_main_thread({
+            let app = app.clone();
+            move || refresh(&app)
+        });
     }
 }
 
@@ -147,12 +161,18 @@ fn refresh(app: &AppHandle) {
     }
     // Changing the layer goes through Tauri: its window code keeps an "always on bottom" window at
     // the bottom.
-    if RAISED.load(Ordering::Relaxed) {
+    let quick = QUICK_OPEN
+        .load(Ordering::Relaxed)
+        .then(|| app.get_webview_window(QUICK).and_then(|quick| quick.hwnd().ok()))
+        .flatten();
+    if quick.is_some() || RAISED.load(Ordering::Relaxed) {
         let _ = window.set_always_on_bottom(false);
         let _ = window.set_always_on_top(true);
         // Tauri does nothing when the widget is already on top, but the desktop may have come up over it since.
+        // With quick capture open it goes just under the box, so it never covers it.
+        let after = quick.unwrap_or(HWND_TOPMOST);
         unsafe {
-            let _ = SetWindowPos(widget, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let _ = SetWindowPos(widget, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     } else if !app.state::<SettingsState>().get().widget_on_top {
         let _ = window.set_always_on_top(false);
