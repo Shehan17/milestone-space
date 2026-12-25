@@ -25,6 +25,7 @@
   import { isArchived, setWidgetOnTop, setWidgetShown, settings } from "$lib/settings.svelte";
   import { openInMain } from "$lib/system";
   import { byTodayOrder, MISC_COLOR, MISC_LABEL, type Project, type Task } from "$lib/types";
+  import { windowEdge } from "$lib/windowEdge.svelte";
 
   const appWindow = getCurrentWindow();
 
@@ -206,7 +207,7 @@
   />
 {/snippet}
 
-<div class="flex h-screen flex-col overflow-hidden border border-line-strong bg-surface">
+<div class="flex h-screen flex-col overflow-hidden bg-surface {windowEdge.native ? '' : 'border border-line-strong'}">
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="flex shrink-0 items-center gap-3 border-b border-line bg-chrome py-2.5 pr-2 pl-3.5 select-none" onmousedown={onheaderdown}>
     <ProgressRing done={doneCount} total={todayTasks.length} size={30} />

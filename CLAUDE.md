@@ -226,6 +226,11 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   completed projects from lists when "Move to Archive" is on, and the Today greeting uses `display_name`.
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
   (every 15 min) from `+layout.svelte`; it keeps running while hidden in the tray.
+- Tutorial (`src/lib/tutorial.svelte.ts` has the steps, `Tutorial.svelte` in `+layout.svelte` shows them): a spotlight
+  tour that opens once, only while there are no projects, tasks, people or inbox items (so never after an update), and
+  from Settings › About. Seen or skipped is `localStorage` `milestonespace.tutorialSeen`. A step points at an element with
+  `data-tour="name"` (sidebar links use their href); when it isn't shown the card is centered. Keep the steps in line
+  with the pages they describe; doing the first steps stays with Today's Getting started list.
 - Update check (`src/lib/updates.svelte.ts`): the main window asks the GitHub API for the latest release 20 s after
   start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check for updates). A newer one
   shows a toast with Download, which opens the release page; installing stays manual. No updater plugin or keys.
@@ -255,6 +260,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   While quick capture is open the widget (if on) is raised just under the box and goes back to its layer when the box
   hides, so every hide goes through Rust (`hide_quick`; the box calls `hideQuickCapture()`, never `appWindow.hide()`)
   and `widget_win::set_quick_open`.
+  Neither `quick` nor `widget` draws its own border: Windows 11 rounds them and draws the line around the curve, and
+  `applyWindowEdge()` (`windowEdge.svelte.ts` → `frame_win.rs`) gives it the theme's `--line-strong`. A CSS border there
+  is square and gets cut at the corners; it's only the Windows 10 fallback.
   `tauri-plugin-window-state` keeps only its position and size (`window-state.json` / `window-state-dev.json`
   in the app config folder); the widget calls `save_widget_state` after a move or resize.
 - Closing `main` hides it to the tray (Quit is in the tray menu), unless "Close to tray" is off.
@@ -301,9 +309,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), `track` (progress
   bars and rings), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent
-  buttons),
+  buttons: dark in Dusk and Dawn, so never `text-white` there),
   `danger danger-solid warning success`. Use only these (`bg-surface`, `text-faint`, `border-line`...),
-  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 5 themes or the accent
+  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 7 themes or the accent
   picker (`theme.ts`). Every text token passes WCAG AA on every surface, chrome included (the light themes'
   accent picker shades too); keep it that way. The light themes give thin marks more weight through `--track`,
   `--toggle-border` (the done toggle's ring) and `--dot-ring` (`ProjectDot`'s edge); in dark themes those equal the

@@ -52,7 +52,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 export const MISC_LABEL = "General";
 /** The page's name (sidebar, page title, sentences); MISC_LABEL is the short one where a project name would be. */
 export const MISC_PAGE = "General tasks";
-/** Their dot is neutral (a theme color, so it follows the 5 themes). */
+/** Their dot is neutral (a theme color, so it follows every theme). */
 export const MISC_COLOR = "var(--faint)";
 
 /** False for tasks of projects left out of a list (archived, completed); tasks with no project always count. */

@@ -11,6 +11,7 @@
   import Sidebar from "$lib/components/Sidebar.svelte";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Toaster from "$lib/components/Toaster.svelte";
+  import Tutorial from "$lib/components/Tutorial.svelte";
   import { runAutoBackup } from "$lib/backup.svelte";
   import { initDb } from "$lib/db";
   import { onInboxChanged, refreshInboxCount } from "$lib/inbox.svelte";
@@ -20,6 +21,8 @@
   import { checkForUpdatesQuietly } from "$lib/updates.svelte";
   import { applyAppearance, followThemeChanges } from "$lib/theme";
   import { toast } from "$lib/toast.svelte";
+  import { startTutorialIfNew } from "$lib/tutorial.svelte";
+  import { applyWindowEdge } from "$lib/windowEdge.svelte";
 
   let { children } = $props();
 
@@ -46,12 +49,16 @@
     };
     window.addEventListener("unhandledrejection", showError);
     initDb()
-      .then(() => (bare ? undefined : refreshInboxCount()))
+      .then(() => (bare ? undefined : Promise.all([refreshInboxCount(), startTutorialIfNew()])))
       .catch((e) => toast.error("Couldn't open the database", e));
     // Keep the sidebar's Inbox count right when the quick capture window saves something.
     const stopListening = bare ? () => {} : onInboxChanged(refreshInboxCount);
     // A theme picked in another window. The accent's shades depend on light / dark, so apply it again.
-    const stopTheme = followThemeChanges(() => applyAppearance(settings));
+    const stopTheme = followThemeChanges(() => {
+      applyAppearance(settings);
+      if (bare) applyWindowEdge();
+    });
+    if (bare) applyWindowEdge();
     // The widget opens a page here (open_main in src-tauri/src/lib.rs).
     const stopNavigate = bare ? undefined : listen<string>("navigate", ({ payload }) => goto(payload));
 
@@ -99,5 +106,6 @@
   <QuickAdd />
   <FeedbackDialog />
   <ShortcutsHelp />
+  <Tutorial />
   <Toaster />
 {/if}

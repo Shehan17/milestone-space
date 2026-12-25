@@ -7,7 +7,7 @@
  */
 import type { AccentId, Density, FontSize, Settings } from "./settings.svelte";
 
-export type ThemeId = "aurora" | "midnight" | "ocean" | "light" | "sand";
+export type ThemeId = "aurora" | "midnight" | "ocean" | "light" | "sand" | "dusk" | "dawn";
 
 export interface Theme {
   id: ThemeId;
@@ -15,7 +15,9 @@ export interface Theme {
   mode: "dark" | "light";
   description: string;
   /** Fixed colors for the preview swatch on the settings page (the theme's own tokens). */
-  preview: { bg: string; card: string; border: string; text: string; muted: string; accent: string };
+  preview: { bg: string; card: string; border: string; text: string; muted: string; accent: string; /** When it differs from card. */ sidebar?: string };
+  /** Its surfaces are light for a dark theme: a picked accent uses its lightest shade for all accent text, to pass AA. */
+  brightAccentText?: boolean;
 }
 
 export const THEMES: Theme[] = [
@@ -53,6 +55,21 @@ export const THEMES: Theme[] = [
     mode: "light",
     description: "Warm paper tones with a teal accent.",
     preview: { bg: "#e6dfd3", card: "#efe9df", border: "#d0c6b7", text: "#24201b", muted: "#5d554b", accent: "#1a655e" },
+  },
+  {
+    id: "dusk",
+    name: "Dusk",
+    mode: "dark",
+    description: "Warm charcoal and navy with an amber accent.",
+    preview: { bg: "#2d2e2d", card: "#343533", border: "#434441", text: "#ece9dc", muted: "#b4b0a4", accent: "#e6bf7a", sidebar: "#282c34" },
+    brightAccentText: true,
+  },
+  {
+    id: "dawn",
+    name: "Dawn",
+    mode: "light",
+    description: "Cream and beige with an ochre accent.",
+    preview: { bg: "#fcfaf6", card: "#f0eee6", border: "#ddd7c8", text: "#3f3a2f", muted: "#7e7560", accent: "#b7791f", sidebar: "#e9e4d6" },
   },
 ];
 
@@ -138,11 +155,16 @@ const FONT_SIZES: Record<FontSize, string> = { small: "14px", default: "16px", l
 export function applyAppearance(s: Pick<Settings, "accent" | "density" | "font_size">) {
   const root = document.documentElement.style;
   const accent = ACCENTS.find((a) => a.id === s.accent);
-  const mode = THEMES.find((t) => t.id === getTheme())?.mode ?? "dark";
+  const theme = THEMES.find((t) => t.id === getTheme());
+  const [strong, text, hover, solid] = accent?.[theme?.mode ?? "dark"] ?? [];
+  const shades = [strong, theme?.brightAccentText ? strong : text, hover, solid];
   ACCENT_VARS.forEach((name, i) => {
-    if (accent) root.setProperty(name, accent[mode][i]);
+    if (accent) root.setProperty(name, shades[i]!);
     else root.removeProperty(name);
   });
+  // Every picked button color is made for white text; a theme's own accent may have dark text (Dusk, Dawn).
+  if (accent) root.setProperty("--on-accent", "#ffffff");
+  else root.removeProperty("--on-accent");
   root.setProperty("--spacing", SPACING[s.density] ?? SPACING.compact);
   root.fontSize = FONT_SIZES[s.font_size] ?? FONT_SIZES.default;
 }

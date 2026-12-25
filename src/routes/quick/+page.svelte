@@ -36,6 +36,7 @@
   import { isArchived } from "$lib/settings.svelte";
   import { hideQuickCapture, openInMain } from "$lib/system";
   import { MISC_LABEL, type Client, type Milestone, type Project } from "$lib/types";
+  import { windowEdge } from "$lib/windowEdge.svelte";
 
   const appWindow = getCurrentWindow();
 
@@ -321,7 +322,7 @@
 <!-- focus: the webview itself got the keyboard, which can come a moment after the window shows. -->
 <svelte:window {onkeydown} onfocus={focusInput} />
 
-<form class="flex h-screen flex-col overflow-hidden border border-line-strong bg-raised" onsubmit={save}>
+<form class="flex h-screen flex-col overflow-hidden bg-raised {windowEdge.native ? '' : 'border border-line-strong'}" onsubmit={save}>
   <!-- The window (lib.rs) is sized to fit this: 12px above the pills, 20px below the field. -->
   <div class="flex flex-1 flex-col justify-center gap-2.5 px-5 pt-3 pb-5">
     <div class="flex items-center gap-2">

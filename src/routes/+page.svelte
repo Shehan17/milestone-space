@@ -450,7 +450,7 @@
 
 <PageHeader title={greeting} subtitle={summary || " "}>
   {#snippet actions()}
-    <button type="button" class="btn btn-primary btn-lg" onclick={openPicker} title="Pick today's tasks (P)">
+    <button type="button" class="btn btn-primary btn-lg" onclick={openPicker} title="Pick today's tasks (P)" data-tour="plan">
       <Icon name="sun" size={18} />Plan my day
     </button>
   {/snippet}

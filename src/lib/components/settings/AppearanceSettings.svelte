@@ -39,7 +39,7 @@
 {#snippet preview(t: Theme)}
   {@const c = t.preview}
   <span class="flex h-20 gap-1.5 rounded-control p-2" style="background: {c.bg}">
-    <span class="flex w-5 flex-col gap-1 rounded-[3px] p-1" style="background: {c.card}">
+    <span class="flex w-5 flex-col gap-1 rounded-[3px] p-1" style="background: {c.sidebar ?? c.card}">
       <span class="h-1.5 rounded-[2px]" style="background: {c.accent}"></span>
       <span class="h-1.5 rounded-[2px] opacity-60" style="background: {c.muted}"></span>
       <span class="h-1.5 rounded-[2px] opacity-60" style="background: {c.muted}"></span>
@@ -68,7 +68,7 @@
 {/snippet}
 
 <SettingsCard title="Theme" icon="palette">
-  <SettingBlock label="Theme" keywords="dark light mode color colour aurora midnight ocean sand">
+  <SettingBlock label="Theme" keywords="dark light mode color colour aurora midnight ocean daylight sand dusk dawn">
     <div class="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 p-5">
       {#each THEMES as t (t.id)}
         {@const selected = theme === t.id}

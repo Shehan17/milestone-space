@@ -1,6 +1,8 @@
 mod data;
 #[cfg(windows)]
 mod focus_win;
+#[cfg(windows)]
+mod frame_win;
 mod settings;
 #[cfg(windows)]
 mod widget_win;
@@ -189,6 +191,22 @@ fn set_widget(app: &AppHandle, shown: bool) -> Result<(), String> {
     settings.update(|s| s.show_widget = shown)?;
     broadcast_settings(app);
     Ok(())
+}
+
+/// Colors the border Windows draws around the calling window ("#rrggbb"). False when it can't
+/// (Windows 10), and the page then draws its own.
+#[tauri::command]
+fn set_window_edge(window: WebviewWindow, color: &str) -> Result<bool, String> {
+    let hex = color.strip_prefix('#').filter(|h| h.len() == 6);
+    let rgb = hex.and_then(|h| u32::from_str_radix(h, 16).ok()).ok_or_else(|| format!("Not a color: {color}"))?;
+    let [_, r, g, b] = rgb.to_be_bytes();
+    #[cfg(windows)]
+    return Ok(frame_win::set_edge(window.hwnd().map_err(|e| e.to_string())?, (r, g, b)));
+    #[cfg(not(windows))]
+    {
+        let _ = (window, r, g, b);
+        Ok(false)
+    }
 }
 
 // The widget commands are async on purpose: a command without `async` runs on the main thread, and
@@ -400,6 +418,7 @@ pub fn run() {
             save_settings,
             set_quick_capture_keys,
             set_widget_shown,
+            set_window_edge,
             set_widget_on_top,
             save_widget_state,
             hide_quick_capture,
