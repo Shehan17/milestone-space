@@ -21,6 +21,8 @@ pub struct Settings {
     pub show_widget: bool,
     /// The widget stays above other windows. Off: it sits on the desktop, behind them.
     pub widget_on_top: bool,
+    /// What AI apps may do through the MCP helper (ai.rs): "off", "read" or "write".
+    pub ai_access: String,
     /// Every other setting, kept as the frontend sent it.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -34,6 +36,7 @@ impl Default for Settings {
             quick_capture_keys: None,
             show_widget: false,
             widget_on_top: false,
+            ai_access: "off".into(),
             other: Map::new(),
         }
     }

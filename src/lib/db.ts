@@ -581,12 +581,14 @@ export async function getMilestones(projectId?: number): Promise<Milestone[]> {
   return toBool(rows);
 }
 
-export async function addMilestone(input: MilestoneInput): Promise<void> {
+/** Returns the new milestone's id. */
+export async function addMilestone(input: MilestoneInput): Promise<number> {
   const db = await getDb();
-  await db.execute(
+  const result = await db.execute(
     "INSERT INTO milestones (project_id, title, description, start_date, due_date) VALUES ($1, $2, $3, $4, $5)",
     [input.project_id, input.title.trim(), input.description.trim(), dateOrNull(input.start_date), dateOrNull(input.due_date)]
   );
+  return result.lastInsertId!;
 }
 
 export async function updateMilestone(id: number, input: MilestoneInput): Promise<void> {
@@ -753,6 +755,26 @@ export async function updateTask(id: number, input: TaskInput): Promise<void> {
   await syncMilestones([before, values[1] as number | null]);
 }
 
+/**
+ * updateTask plus the day it's planned for, with an Undo that puts everything back, the completed_at of the task and
+ * its milestones too (AI edits, ai.ts).
+ */
+export async function editTask(before: Task, input: TaskInput, plannedFor: string | null): Promise<Undo> {
+  const db = await getDb();
+  const restoreDates = await rememberMilestoneDates([before.milestone_id, input.milestone_id]);
+  await updateTask(before.id, input);
+  if (plannedFor !== before.planned_for) await setTasksPlanned([before.id], plannedFor);
+  return async () => {
+    await updateTask(before.id, before);
+    await db.execute("UPDATE tasks SET planned_for = $1, completed_at = $2 WHERE id = $3", [
+      before.planned_for,
+      before.completed_at,
+      before.id,
+    ]);
+    await restoreDates();
+  };
+}
+
 /** The checkbox: done, or back to To do. Undo puts back the status, and the completed_at of the task and its milestone. */
 export async function setTaskDone(id: number, done: boolean): Promise<Undo> {
   const db = await getDb();
@@ -917,9 +939,11 @@ export async function unstashInboxItem(id: number): Promise<void> {
   await db.execute("UPDATE inbox_items SET stashed_at = NULL WHERE id = $1", [id]);
 }
 
-export async function addInboxItem(text: string): Promise<void> {
+/** Returns the new item's id. */
+export async function addInboxItem(text: string): Promise<number> {
   const db = await getDb();
-  await db.execute("INSERT INTO inbox_items (text) VALUES ($1)", [text.trim()]);
+  const result = await db.execute("INSERT INTO inbox_items (text) VALUES ($1)", [text.trim()]);
+  return result.lastInsertId!;
 }
 
 export const deleteInboxItem = (id: number) => deleteWithUndo("inbox_items", id);

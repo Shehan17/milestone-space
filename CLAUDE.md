@@ -45,7 +45,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - Settings are `settings.json` (`settings-dev.json` for dev) in the same folder, read/written by
   Rust (`src-tauri/src/settings.rs`). `src/lib/settings.svelte.ts` owns the fields and loads them in
   `+layout.ts` before any page renders; Rust only acts on `close_to_tray`, `start_minimized`,
-  `quick_capture_keys`, `show_widget`, `widget_on_top`. The last three change only through their own
+  `quick_capture_keys`, `show_widget`, `widget_on_top`, `ai_access`. The quick capture keys and the two widget ones change only through their own
   commands (`save_settings` keeps Rust's values), and Rust emits `settings-changed` when the tray changes them. The color theme alone stays in localStorage (`theme.ts`, applied in `app.html`).
   `resetSettings()` (Settings › General › Reset) puts every setting and the theme back to the defaults, through
   Rust's commands for the widget and quick capture keys, and returns an Undo. It never touches the database, Start
@@ -256,6 +256,16 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   "Report on GitHub instead" opens a prefilled issue. With no key only the GitHub link shows. Opened from Settings ›
   About and the Report button every `toast.error` has (the error goes along). A failed send shows in the dialog,
   not as an error toast.
+- AI access (Settings › AI access, `ai_access` off / read / write, off by default): AI apps start `MilestoneSpace.exe mcp`
+  (`src-tauri/src/mcp.rs`, official `rmcp` SDK, stdio, no window), which passes each tool call to the running app over a
+  named pipe only this Windows user can open. `ai.rs` checks the setting and sends `ai-request` to the main window, where
+  `src/lib/ai.ts` runs it through `db.ts` and shows a toast with Undo. The helper never opens the database. Tools:
+  `list_projects`, `list_tasks`, `add_task`, `update_task`, `complete_task`, `add_inbox_idea`,
+  `create_milestone`, `update_milestone`, `create_project`; a new one goes in both `TOOLS` + `input_schema` (mcp.rs) and
+  `TOOLS` (ai.ts). Results never include people, notes, links or folders (`create_project` takes a client's name and only
+  says whether it matched), and there are no delete tools. Edit tools change only the given fields; emptying one takes
+  `clear`, never null. The dev build has its own pipe and server name (`milestonespace-dev`); while an AI app is
+  connected to it, its exe is locked and Rust can't rebuild. `cargo test --lib` covers the access levels and the pipe.
 - Uncaught promise rejections show as an error toast from `+layout.svelte`, so pages don't
   need their own try/catch.
 - `+layout.svelte` blocks WebView2's right-click menu in every window except in text fields (Cut / Copy /

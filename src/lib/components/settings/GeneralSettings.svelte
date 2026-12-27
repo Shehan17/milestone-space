@@ -112,8 +112,8 @@
 <Modal open={resetOpen} title="Reset all settings?" submitLabel="Reset settings" danger onclose={() => (resetOpen = false)} onsubmit={confirmReset}>
   <p class="text-sm text-fg">
     Every setting goes back to its default: the theme and appearance, your name and start page, date and time formats,
-    notifications, the quick capture keys, the Today widget, the sidebar, defaults for new projects and tasks, and
-    backups (schedule, folder, how many to keep).
+    notifications, the quick capture keys, the Today widget, the sidebar, defaults for new projects and tasks,
+    backups (schedule, folder, how many to keep) and AI access (off).
   </p>
   <p class="text-xs text-faint">
     Your projects, tasks, notes, Network and existing backups stay as they are, and so does Start with Windows. You can

@@ -1,8 +1,10 @@
+mod ai;
 mod data;
 #[cfg(windows)]
 mod focus_win;
 #[cfg(windows)]
 mod frame_win;
+mod mcp;
 mod settings;
 #[cfg(windows)]
 mod widget_win;
@@ -381,6 +383,11 @@ fn configure_autostart(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started by an AI app: only the MCP helper, no window and no second copy of the app (mcp.rs).
+    if std::env::args().nth(1).as_deref() == Some(mcp::MCP_ARG) {
+        mcp::run_helper();
+    }
+
     let builder = tauri::Builder::default();
 
     // Opening the app again (Start menu, autostart) focuses the running one instead of starting a
@@ -423,6 +430,8 @@ pub fn run() {
             save_widget_state,
             hide_quick_capture,
             open_main,
+            ai::ai_respond,
+            ai::ai_helper_path,
             data::app_paths,
             data::new_backup_path,
             data::safety_backup_path,
@@ -438,6 +447,8 @@ pub fn run() {
             let settings = SettingsState::load(app.path().app_config_dir()?);
             let current = settings.get();
             app.manage(settings);
+            app.manage(ai::AiRequests::default());
+            mcp::listen(handle.clone());
 
             // Another program (or the other build) may already own the keys: log it and carry on.
             // The Settings page can pick other keys.

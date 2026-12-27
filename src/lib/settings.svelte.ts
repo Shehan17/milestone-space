@@ -3,7 +3,7 @@
  *
  * Saved by Rust as settings.json next to the database (settings-dev.json for the dev build,
  * see src-tauri/src/settings.rs). Rust reads close_to_tray, start_minimized,
- * quick_capture_keys, show_widget and widget_on_top itself; the rest is only used here. The color theme is the exception: it
+ * quick_capture_keys, show_widget, widget_on_top and ai_access itself; the rest is only used here. The color theme is the exception: it
  * stays in localStorage (theme.ts) so app.html can apply it before the first paint.
  *
  * Loaded once per window in +layout.ts, before any page renders. Every window keeps a copy;
@@ -34,6 +34,7 @@ export type DateFormat = "d MMM yyyy" | "MMM d, yyyy" | "dd/MM/yyyy" | "MM/dd/yy
 export type TimeFormat = "12h" | "24h";
 export type WeekStart = "monday" | "sunday";
 export type AutoBackup = "off" | "daily" | "weekly";
+export type AiAccess = "off" | "read" | "write";
 export type DoneToggleSide = "left" | "right";
 
 export interface Settings {
@@ -96,6 +97,10 @@ export interface Settings {
   /** ISO time of the last successful backup. */
   last_backup_at: string | null;
 
+  // AI access (checked by Rust, ai.rs)
+  /** What AI apps may do through the MCP helper. */
+  ai_access: AiAccess;
+
   // About
   /** Ask GitHub once a day whether there is a newer version (updates.svelte.ts). */
   check_for_updates: boolean;
@@ -133,6 +138,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backup_folder: null,
   backup_keep: 14,
   last_backup_at: null,
+  ai_access: "off",
   check_for_updates: true,
 };
 

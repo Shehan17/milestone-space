@@ -12,6 +12,7 @@
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Toaster from "$lib/components/Toaster.svelte";
   import Tutorial from "$lib/components/Tutorial.svelte";
+  import { answerAiRequests } from "$lib/ai";
   import { runAutoBackup } from "$lib/backup.svelte";
   import { DatabaseUpgradeError, initDb } from "$lib/db";
   import UpgradeError from "$lib/components/UpgradeError.svelte";
@@ -70,6 +71,9 @@
     // The widget opens a page here (open_main in src-tauri/src/lib.rs).
     const stopNavigate = bare ? undefined : listen<string>("navigate", ({ payload }) => goto(payload));
 
+    // AI apps' requests (Settings › AI access), when it's on.
+    const stopAi = bare ? () => {} : answerAiRequests();
+
     // Reminders, automatic backups and update checks run in the main window, which stays alive in the tray.
     // A failed check is logged rather than shown, and tried again on the next round.
     const timers: ReturnType<typeof setInterval>[] = [];
@@ -89,6 +93,7 @@
       window.removeEventListener("unhandledrejection", showError);
       stopListening();
       stopTheme();
+      stopAi();
       stopNavigate?.then((stop) => stop());
       timers.forEach(clearInterval);
     };
