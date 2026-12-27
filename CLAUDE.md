@@ -113,6 +113,10 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `created_at` is SQLite `datetime('now')`; `is_done` is 0/1 in SQL, mapped to boolean in
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
+  `tasks.completed_at` (v23, UTC datetime) goes with them: set when a task becomes done (`completedAtSql()`), kept
+  while it stays done, NULL when open. Tasks done before v23 have NULL: treat it as "unknown", don't backfill it.
+  `milestones.completed_at` (v24) works the same. An Undo that can make a reopened milestone done again restores its
+  old date with `rememberMilestoneDates()`.
   `projects.client_id` is only set when the project's category is for clients. `tasks.project_id` is NULL for a **Misc task**
   (to-dos that need no project, like "pay a bill", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
   ("General tasks") on the sidebar, the page title and in sentences, `MISC_LABEL` ("General") where a project name

@@ -409,6 +409,16 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE milestones ADD COLUMN start_date TEXT;
   `,
+
+  // v23: when a task was completed. Tasks already done keep NULL: nobody recorded when, so don't guess.
+  `
+  ALTER TABLE tasks ADD COLUMN completed_at TEXT;
+  `,
+
+  // v24: the same for milestones; ones already done keep NULL too.
+  `
+  ALTER TABLE milestones ADD COLUMN completed_at TEXT;
+  `,
 ];
 
 /** The full SQL for one migration: one transaction, foreign keys off, bumps user_version. */

@@ -34,6 +34,8 @@ function day(offset) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 const due = (offset) => (offset === null ? null : day(offset));
+/** completed_at for a sample task or milestone: on its due date, or yesterday when that's later or missing. Null while open. */
+const completedAt = (t) => (t.done ? `${day(Math.min(t.due ?? -1, -1))} 09:00:00` : null);
 
 // ---------- Sample data ----------
 // A freelance developer's week: two client jobs, a finished one, the app itself, a side game, uni work.
@@ -274,8 +276,8 @@ try {
     if (has("SELECT 1 FROM tasks WHERE project_id IS NULL AND title = ?", t.title)) continue;
     const status = t.done ? "done" : "todo";
     insert(
-      `INSERT INTO tasks (project_id, title, priority, due_date, status, is_done, planned_for, mentions) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`,
-      t.title, t.priority, due(t.due ?? null), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with)
+      `INSERT INTO tasks (project_id, title, priority, due_date, status, is_done, planned_for, mentions, completed_at) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      t.title, t.priority, due(t.due ?? null), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with), completedAt(t)
     );
   }
   for (const item of inboxItems) {
@@ -315,17 +317,17 @@ function seedProjects(newClients) {
 
   for (const m of milestones.filter(isNewProject)) {
     ids.milestone[m.key] = insert(
-      "INSERT INTO milestones (project_id, title, description, due_date, is_done) VALUES (?, ?, ?, ?, ?)",
-      ids.project[m.project], m.title, m.description, due(m.due), m.done ? 1 : 0
+      "INSERT INTO milestones (project_id, title, description, due_date, is_done, completed_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ids.project[m.project], m.title, m.description, due(m.due), m.done ? 1 : 0, completedAt(m)
     );
   }
   for (const t of tasks.filter(isNewProject)) {
     const status = t.done ? "done" : (t.status ?? "todo");
     insert(
-      `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, planned_for, mentions)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, planned_for, mentions, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ids.project[t.project], t.milestone ? ids.milestone[t.milestone] : null, t.title, t.priority,
-      due(t.due), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with)
+      due(t.due), status, status === "done" ? 1 : 0, due(t.plan ?? null), mentionsOf(t.with), completedAt(t)
     );
   }
   // Notes of the projects and clients added just now, in board order (sort_order counts up).

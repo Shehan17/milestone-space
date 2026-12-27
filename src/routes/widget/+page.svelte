@@ -95,7 +95,7 @@
   }
 
   /** Runs a change, then reloads here and tells the main window's page to reload too. */
-  function change(action: () => Promise<void>) {
+  function change(action: () => Promise<unknown>) {
     return attempt(async () => {
       await action();
       await load();

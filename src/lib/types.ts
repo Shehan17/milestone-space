@@ -212,6 +212,8 @@ export interface MilestoneInput {
 export interface Milestone extends MilestoneInput {
   id: number;
   is_done: boolean;
+  /** When it was completed (SQLite datetime, UTC); null while open, and for milestones done before v24. */
+  completed_at: string | null;
   created_at: string;
   project_name: string;
   project_color: string;
@@ -251,6 +253,8 @@ export interface Task extends TaskInput {
   planned_for: string | null;
   /** When the task was moved to its project's stash (SQLite datetime); null when it isn't stashed. */
   stashed_at: string | null;
+  /** When the task was completed (SQLite datetime, UTC); null while open, and for tasks done before v23. */
+  completed_at: string | null;
   created_at: string;
   /** null (both) for a task with no project. */
   project_name: string | null;

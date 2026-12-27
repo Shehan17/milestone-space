@@ -510,6 +510,14 @@ export async function deleteProject(id: number): Promise<void> {
   await db.execute("DELETE FROM projects WHERE id = $1", [id]);
 }
 
+/**
+ * completed_at for an UPDATE of tasks or milestones, where `done` is the SQL for the new is_done: now when the row
+ * becomes done, unchanged if it already was (NULL too: done before v23 / v24), NULL when it's open. In an UPDATE's
+ * SET, is_done is still the old value.
+ */
+const completedAtSql = (done: string) =>
+  `CASE WHEN ${done} = 0 THEN NULL WHEN is_done = 1 THEN completed_at ELSE datetime('now') END`;
+
 // ---------- Milestones ----------
 
 const MILESTONE_SELECT = `
@@ -550,21 +558,47 @@ export async function updateMilestone(id: number, input: MilestoneInput): Promis
  */
 export async function setMilestoneDone(id: number, done: boolean): Promise<Undo> {
   const db = await getDb();
+  const restoreDates = await rememberMilestoneDates([id]);
   const closed = done
     ? await db.select<{ id: number; status: TaskStatus }[]>(
         "SELECT id, status FROM tasks WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0",
         [id]
       )
     : [];
-  await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 1 : 0, id]);
+  await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [done ? 1 : 0, id]);
   if (closed.length > 0) {
-    await db.execute("UPDATE tasks SET status = 'done', is_done = 1 WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0", [id]);
+    await db.execute(
+      `UPDATE tasks SET status = 'done', is_done = 1, completed_at = datetime('now')
+       WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0`,
+      [id]
+    );
   }
   return async () => {
     for (const t of closed) {
-      await db.execute("UPDATE tasks SET status = $1, is_done = 0 WHERE id = $2", [t.status, t.id]);
+      await db.execute("UPDATE tasks SET status = $1, is_done = 0, completed_at = NULL WHERE id = $2", [t.status, t.id]);
     }
-    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 0 : 1, id]);
+    await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [done ? 0 : 1, id]);
+    await restoreDates();
+  };
+}
+
+/**
+ * For an Undo that may make a reopened milestone done again: call it before the change, and the function it returns
+ * after undoing it. That gives the milestones that were done their old completed_at back, instead of now.
+ */
+async function rememberMilestoneDates(ids: (number | null | undefined)[]): Promise<() => Promise<void>> {
+  const unique = [...new Set(ids.filter((id): id is number => id != null))];
+  if (unique.length === 0) return async () => {};
+  const db = await getDb();
+  const placeholders = unique.map((_, i) => `$${i + 1}`).join(", ");
+  const before = await db.select<{ id: number; completed_at: string | null }[]>(
+    `SELECT id, completed_at FROM milestones WHERE is_done = 1 AND id IN (${placeholders})`,
+    unique
+  );
+  return async () => {
+    for (const m of before) {
+      await db.execute("UPDATE milestones SET completed_at = $1 WHERE id = $2 AND is_done = 1", [m.completed_at, m.id]);
+    }
   };
 }
 
@@ -588,7 +622,7 @@ async function syncMilestones(ids: (number | null | undefined)[]): Promise<void>
     if (m.total === 0) continue;
     const allDone = m.done === m.total;
     if (allDone === !!m.is_done) continue;
-    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [allDone ? 1 : 0, m.id]);
+    await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [allDone ? 1 : 0, m.id]);
     if (allDone) toast.success(`Milestone reached: ${m.title}`);
   }
 }
@@ -653,8 +687,8 @@ export async function addTask(input: TaskInput, plannedFor: string | null = null
   const db = await getDb();
   const values = taskValues({ ...input, mentions: await resolveMentions(input.mentions) });
   const result = await db.execute(
-    `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, mentions, planned_for)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, mentions, planned_for, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 = 1 THEN datetime('now') END)`,
     [...values, plannedFor]
   );
   await syncMilestones([values[1] as number | null]);
@@ -667,22 +701,40 @@ export async function updateTask(id: number, input: TaskInput): Promise<void> {
   const values = taskValues({ ...input, mentions: await resolveMentions(input.mentions) });
   await db.execute(
     `UPDATE tasks SET project_id = $1, milestone_id = $2, title = $3, priority = $4, due_date = $5,
-       status = $6, is_done = $7, mentions = $8
+       status = $6, is_done = $7, mentions = $8, completed_at = ${completedAtSql("$7")}
      WHERE id = $9`,
     [...values, id]
   );
   await syncMilestones([before, values[1] as number | null]);
 }
 
-/** The checkbox: done, or back to To do. */
-export async function setTaskDone(id: number, done: boolean): Promise<void> {
+/** The checkbox: done, or back to To do. Undo puts back the status, and the completed_at of the task and its milestone. */
+export async function setTaskDone(id: number, done: boolean): Promise<Undo> {
+  const db = await getDb();
+  const [before] = await db.select<{ status: TaskStatus; completed_at: string | null }[]>(
+    "SELECT status, completed_at FROM tasks WHERE id = $1",
+    [id]
+  );
+  const restoreDates = await rememberMilestoneDates([await taskMilestoneId(id)]);
   await setTaskStatus(id, done ? "done" : "todo");
+  return async () => {
+    if (!before) return;
+    await setTaskStatus(id, before.status);
+    await db.execute("UPDATE tasks SET completed_at = $1 WHERE id = $2", [before.completed_at, id]);
+    await restoreDates();
+  };
 }
 
-/** Sets the status (and is_done with it), e.g. to undo a checkbox click on an In progress task. */
+/**
+ * Sets the status (and is_done and completed_at with it), e.g. to undo completing an In progress task. To undo
+ * reopening one use setTaskDone's Undo: here it would count as completed now.
+ */
 export async function setTaskStatus(id: number, status: TaskStatus): Promise<void> {
   const db = await getDb();
-  await db.execute("UPDATE tasks SET is_done = $1, status = $2 WHERE id = $3", [status === "done" ? 1 : 0, status, id]);
+  await db.execute(
+    `UPDATE tasks SET is_done = $1, status = $2, completed_at = ${completedAtSql("$1")} WHERE id = $3`,
+    [status === "done" ? 1 : 0, status, id]
+  );
   await syncMilestones([await taskMilestoneId(id)]);
 }
 
@@ -692,7 +744,10 @@ export async function setTaskStatus(id: number, status: TaskStatus): Promise<voi
  */
 export async function moveTaskOnBoard(id: number, status: TaskStatus, orderedIds: number[]): Promise<void> {
   const db = await getDb();
-  await db.execute("UPDATE tasks SET status = $1, is_done = $2 WHERE id = $3", [status, status === "done" ? 1 : 0, id]);
+  await db.execute(
+    `UPDATE tasks SET status = $1, is_done = $2, completed_at = ${completedAtSql("$2")} WHERE id = $3`,
+    [status, status === "done" ? 1 : 0, id]
+  );
   await syncMilestones([await taskMilestoneId(id)]);
   if (orderedIds.length === 0) return;
   const n = orderedIds.length;
@@ -721,15 +776,17 @@ export async function setTasksMilestone(ids: number[], milestoneId: number | nul
     `SELECT id, milestone_id FROM tasks WHERE id IN (${inList})`,
     ids
   );
+  const touched = [milestoneId, ...before.map((t) => t.milestone_id)];
+  const restoreDates = await rememberMilestoneDates(touched);
   const placeholders = ids.map((_, i) => `$${i + 2}`).join(", ");
   await db.execute(`UPDATE tasks SET milestone_id = $1 WHERE id IN (${placeholders})`, [milestoneId, ...ids]);
-  const touched = [milestoneId, ...before.map((t) => t.milestone_id)];
   await syncMilestones(touched);
   return async () => {
     for (const t of before) {
       await db.execute("UPDATE tasks SET milestone_id = $1 WHERE id = $2", [t.milestone_id, t.id]);
     }
     await syncMilestones(touched);
+    await restoreDates();
   };
 }
 
