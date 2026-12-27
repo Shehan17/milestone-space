@@ -30,6 +30,7 @@
   import { openFolder, openInVsCode } from "$lib/system";
   import { toast } from "$lib/toast.svelte";
   import {
+    categoryIcon,
     PROJECT_STATUSES,
     STATUS_LABELS,
     isClientCategory,
@@ -86,7 +87,7 @@
 
   let typeTabs = $derived([
     { value: "all" as const, label: "All", count: listed.length },
-    ...categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon, count: listed.filter((p) => p.category_id === c.id).length })),
+    ...categories.map((c) => ({ value: c.id, label: c.name, icon: categoryIcon(c.icon), count: listed.filter((p) => p.category_id === c.id).length })),
   ]);
 
   // Status counts follow the selected type.
@@ -174,8 +175,8 @@
     if (template) await addOutlineToProject(id, parseOutline(template.outline), settings.default_priority);
     formOpen = false;
     toast.success(`Project “${draft.name.trim()}” created`);
-    // Straight into the new project's Tasks tab, where its first tasks get added.
-    await goto(`/projects/${id}?tab=tasks`);
+    // Straight to the new project's Overview: "Get this project going" takes its first tasks, milestones and deadline.
+    await goto(`/projects/${id}?tab=overview`);
   }
 
   useShortcuts({ n: openNew });

@@ -102,7 +102,7 @@ it in the app. It stays on the desktop, even through Win+D.
 ![The Today widget on the Windows desktop](docs/screenshots/widget-desktop.jpg)
 
 ### Settings
-Five color themes (Aurora, Midnight, Deep Ocean, Daylight, Sand) and an accent color, text size and spacing,
+Seven color themes (Aurora, Midnight, Deep Ocean, Daylight, Sand, Dusk, Dawn) and an accent color, text size and spacing,
 date and time formats, reminders and quiet hours, the default project category, the quick capture shortcut,
 backups and more.
 

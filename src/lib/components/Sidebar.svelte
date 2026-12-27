@@ -45,6 +45,7 @@
   {@const active = isActive(link.href)}
   <a
     href={link.href}
+    data-tour={link.href}
     title={collapsed ? `${link.label} (G then ${link.key})` : `G then ${link.key}`}
     aria-current={active ? "page" : undefined}
     class="{itemClass} relative h-10 gap-3 text-sm {collapsed ? 'justify-center' : 'px-3'} {active
@@ -82,6 +83,7 @@
         ? 'justify-center'
         : 'px-3'}"
       title="New task, idea or project"
+      data-tour="new"
       onclick={() => openQuickAdd()}
     >
       <Icon name="plus" size={18} />

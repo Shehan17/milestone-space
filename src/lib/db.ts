@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import Database from "@tauri-apps/plugin-sql";
@@ -27,7 +28,7 @@ import type {
   TaskMention,
   TaskStatus,
 } from "./types";
-import { MIGRATIONS, migrationSql } from "./migrations";
+import { MIGRATIONS, NEVER_EDITED, STARTER_CATEGORY_UIDS, migrationSql } from "./migrations";
 import type { Outline } from "./templates";
 // Only for "Milestone reached" when a task write completes one (syncMilestones).
 import { toast } from "./toast.svelte";
@@ -54,8 +55,15 @@ function announceChange() {
 async function open(): Promise<Database> {
   // Foreign keys are enabled on every connection by default (sqlx).
   const db = await Database.load(DB_URL);
-  if (getCurrentWindow().label === "main") await migrate(db);
-  else await waitForMigrations(db);
+  if (getCurrentWindow().label === "main") {
+    try {
+      await migrate(db);
+    } catch (e) {
+      // A failed migration leaves its transaction open on one of the pool's connections: closing rolls it back.
+      await db.close().catch((closeError) => console.error("Closing the database:", closeError));
+      throw e;
+    }
+  } else await waitForMigrations(db);
   const execute = db.execute.bind(db);
   db.execute = async (...args) => {
     const result = await execute(...args);
@@ -82,10 +90,46 @@ async function waitForMigrations(db: Database) {
   }
 }
 
-/** Runs the migrations this database hasn't had yet (see migrations.ts). */
+/** The database couldn't be updated for this version of the app. +layout.svelte shows it instead of the pages. */
+export class DatabaseUpgradeError extends Error {
+  constructor(
+    /** The copy made before the update; null when making it failed, so the update never started. */
+    readonly backup: string | null,
+    cause: unknown
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "DatabaseUpgradeError";
+  }
+}
+
+/**
+ * Copies the database next to itself before migrations change it (tracker.db.backup-before-v25.db). It gets that name
+ * only once complete, and never replaces an earlier copy. Returns its path.
+ */
+async function backupBeforeUpgrade(db: Database): Promise<string> {
+  await db.execute("VACUUM INTO $1", [await invoke<string>("upgrade_backup_temp_path")]);
+  return invoke<string>("keep_upgrade_backup", { version: MIGRATIONS.length });
+}
+
+/** Runs the migrations this database hasn't had yet (see migrations.ts), after making a copy of it. */
 async function migrate(db: Database) {
   const [{ user_version: version }] = await db.select<{ user_version: number }[]>("PRAGMA user_version");
+  if (version >= MIGRATIONS.length) return;
 
+  // A new database has nothing to copy.
+  const [{ tables }] = await db.select<{ tables: number }[]>(
+    "SELECT COUNT(*) AS tables FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+  );
+  let backup: string | null = null;
+  try {
+    if (tables > 0) backup = await backupBeforeUpgrade(db);
+    await runMigrations(db, version);
+  } catch (e) {
+    throw new DatabaseUpgradeError(backup, e);
+  }
+}
+
+async function runMigrations(db: Database, version: number) {
   if (version < 1) {
     // The first test page created a "tasks" table with only (id, title).
     // CREATE TABLE IF NOT EXISTS would keep that old shape, so drop it.
@@ -102,7 +146,8 @@ async function migrate(db: Database) {
 
 function getDb(): Promise<Database> {
   dbPromise ??= open().catch((e) => {
-    dbPromise = null; // allow a retry on the next call
+    // Allow a retry on the next call, but not of a failed upgrade: every page and timer would try it again.
+    if (!(e instanceof DatabaseUpgradeError)) dbPromise = null;
     throw e;
   });
   return dbPromise;
@@ -510,6 +555,14 @@ export async function deleteProject(id: number): Promise<void> {
   await db.execute("DELETE FROM projects WHERE id = $1", [id]);
 }
 
+/**
+ * completed_at for an UPDATE of tasks or milestones, where `done` is the SQL for the new is_done: now when the row
+ * becomes done, unchanged if it already was (NULL too: done before v23 / v24), NULL when it's open. In an UPDATE's
+ * SET, is_done is still the old value.
+ */
+const completedAtSql = (done: string) =>
+  `CASE WHEN ${done} = 0 THEN NULL WHEN is_done = 1 THEN completed_at ELSE datetime('now') END`;
+
 // ---------- Milestones ----------
 
 const MILESTONE_SELECT = `
@@ -550,21 +603,47 @@ export async function updateMilestone(id: number, input: MilestoneInput): Promis
  */
 export async function setMilestoneDone(id: number, done: boolean): Promise<Undo> {
   const db = await getDb();
+  const restoreDates = await rememberMilestoneDates([id]);
   const closed = done
     ? await db.select<{ id: number; status: TaskStatus }[]>(
         "SELECT id, status FROM tasks WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0",
         [id]
       )
     : [];
-  await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 1 : 0, id]);
+  await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [done ? 1 : 0, id]);
   if (closed.length > 0) {
-    await db.execute("UPDATE tasks SET status = 'done', is_done = 1 WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0", [id]);
+    await db.execute(
+      `UPDATE tasks SET status = 'done', is_done = 1, completed_at = datetime('now')
+       WHERE milestone_id = $1 AND stashed_at IS NULL AND is_done = 0`,
+      [id]
+    );
   }
   return async () => {
     for (const t of closed) {
-      await db.execute("UPDATE tasks SET status = $1, is_done = 0 WHERE id = $2", [t.status, t.id]);
+      await db.execute("UPDATE tasks SET status = $1, is_done = 0, completed_at = NULL WHERE id = $2", [t.status, t.id]);
     }
-    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [done ? 0 : 1, id]);
+    await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [done ? 0 : 1, id]);
+    await restoreDates();
+  };
+}
+
+/**
+ * For an Undo that may make a reopened milestone done again: call it before the change, and the function it returns
+ * after undoing it. That gives the milestones that were done their old completed_at back, instead of now.
+ */
+async function rememberMilestoneDates(ids: (number | null | undefined)[]): Promise<() => Promise<void>> {
+  const unique = [...new Set(ids.filter((id): id is number => id != null))];
+  if (unique.length === 0) return async () => {};
+  const db = await getDb();
+  const placeholders = unique.map((_, i) => `$${i + 1}`).join(", ");
+  const before = await db.select<{ id: number; completed_at: string | null }[]>(
+    `SELECT id, completed_at FROM milestones WHERE is_done = 1 AND id IN (${placeholders})`,
+    unique
+  );
+  return async () => {
+    for (const m of before) {
+      await db.execute("UPDATE milestones SET completed_at = $1 WHERE id = $2 AND is_done = 1", [m.completed_at, m.id]);
+    }
   };
 }
 
@@ -588,7 +667,7 @@ async function syncMilestones(ids: (number | null | undefined)[]): Promise<void>
     if (m.total === 0) continue;
     const allDone = m.done === m.total;
     if (allDone === !!m.is_done) continue;
-    await db.execute("UPDATE milestones SET is_done = $1 WHERE id = $2", [allDone ? 1 : 0, m.id]);
+    await db.execute(`UPDATE milestones SET is_done = $1, completed_at = ${completedAtSql("$1")} WHERE id = $2`, [allDone ? 1 : 0, m.id]);
     if (allDone) toast.success(`Milestone reached: ${m.title}`);
   }
 }
@@ -653,8 +732,8 @@ export async function addTask(input: TaskInput, plannedFor: string | null = null
   const db = await getDb();
   const values = taskValues({ ...input, mentions: await resolveMentions(input.mentions) });
   const result = await db.execute(
-    `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, mentions, planned_for)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO tasks (project_id, milestone_id, title, priority, due_date, status, is_done, mentions, planned_for, completed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 = 1 THEN datetime('now') END)`,
     [...values, plannedFor]
   );
   await syncMilestones([values[1] as number | null]);
@@ -667,22 +746,40 @@ export async function updateTask(id: number, input: TaskInput): Promise<void> {
   const values = taskValues({ ...input, mentions: await resolveMentions(input.mentions) });
   await db.execute(
     `UPDATE tasks SET project_id = $1, milestone_id = $2, title = $3, priority = $4, due_date = $5,
-       status = $6, is_done = $7, mentions = $8
+       status = $6, is_done = $7, mentions = $8, completed_at = ${completedAtSql("$7")}
      WHERE id = $9`,
     [...values, id]
   );
   await syncMilestones([before, values[1] as number | null]);
 }
 
-/** The checkbox: done, or back to To do. */
-export async function setTaskDone(id: number, done: boolean): Promise<void> {
+/** The checkbox: done, or back to To do. Undo puts back the status, and the completed_at of the task and its milestone. */
+export async function setTaskDone(id: number, done: boolean): Promise<Undo> {
+  const db = await getDb();
+  const [before] = await db.select<{ status: TaskStatus; completed_at: string | null }[]>(
+    "SELECT status, completed_at FROM tasks WHERE id = $1",
+    [id]
+  );
+  const restoreDates = await rememberMilestoneDates([await taskMilestoneId(id)]);
   await setTaskStatus(id, done ? "done" : "todo");
+  return async () => {
+    if (!before) return;
+    await setTaskStatus(id, before.status);
+    await db.execute("UPDATE tasks SET completed_at = $1 WHERE id = $2", [before.completed_at, id]);
+    await restoreDates();
+  };
 }
 
-/** Sets the status (and is_done with it), e.g. to undo a checkbox click on an In progress task. */
+/**
+ * Sets the status (and is_done and completed_at with it), e.g. to undo completing an In progress task. To undo
+ * reopening one use setTaskDone's Undo: here it would count as completed now.
+ */
 export async function setTaskStatus(id: number, status: TaskStatus): Promise<void> {
   const db = await getDb();
-  await db.execute("UPDATE tasks SET is_done = $1, status = $2 WHERE id = $3", [status === "done" ? 1 : 0, status, id]);
+  await db.execute(
+    `UPDATE tasks SET is_done = $1, status = $2, completed_at = ${completedAtSql("$1")} WHERE id = $3`,
+    [status === "done" ? 1 : 0, status, id]
+  );
   await syncMilestones([await taskMilestoneId(id)]);
 }
 
@@ -692,7 +789,10 @@ export async function setTaskStatus(id: number, status: TaskStatus): Promise<voi
  */
 export async function moveTaskOnBoard(id: number, status: TaskStatus, orderedIds: number[]): Promise<void> {
   const db = await getDb();
-  await db.execute("UPDATE tasks SET status = $1, is_done = $2 WHERE id = $3", [status, status === "done" ? 1 : 0, id]);
+  await db.execute(
+    `UPDATE tasks SET status = $1, is_done = $2, completed_at = ${completedAtSql("$2")} WHERE id = $3`,
+    [status, status === "done" ? 1 : 0, id]
+  );
   await syncMilestones([await taskMilestoneId(id)]);
   if (orderedIds.length === 0) return;
   const n = orderedIds.length;
@@ -721,15 +821,17 @@ export async function setTasksMilestone(ids: number[], milestoneId: number | nul
     `SELECT id, milestone_id FROM tasks WHERE id IN (${inList})`,
     ids
   );
+  const touched = [milestoneId, ...before.map((t) => t.milestone_id)];
+  const restoreDates = await rememberMilestoneDates(touched);
   const placeholders = ids.map((_, i) => `$${i + 2}`).join(", ");
   await db.execute(`UPDATE tasks SET milestone_id = $1 WHERE id IN (${placeholders})`, [milestoneId, ...ids]);
-  const touched = [milestoneId, ...before.map((t) => t.milestone_id)];
   await syncMilestones(touched);
   return async () => {
     for (const t of before) {
       await db.execute("UPDATE tasks SET milestone_id = $1 WHERE id = $2", [t.milestone_id, t.id]);
     }
     await syncMilestones(touched);
+    await restoreDates();
   };
 }
 
@@ -951,7 +1053,7 @@ export async function addNote(owner: NoteOwner, input: NoteInput): Promise<numbe
 export async function updateNote(id: number, input: NoteInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "UPDATE notes SET title = $1, content = $2, color = $3, updated_at = datetime('now') WHERE id = $4",
+    "UPDATE notes SET title = $1, content = $2, color = $3 WHERE id = $4", // a trigger sets updated_at (v25)
     [...noteValues(input), id]
   );
 }
@@ -972,8 +1074,8 @@ export async function reorderNotes(orderedIds: number[]): Promise<void> {
   if (orderedIds.length === 0) return;
   const db = await getDb();
   const n = orderedIds.length;
-  const cases = orderedIds.map((_, i) => `WHEN ${2 * i + 1} THEN ${2 * i + 2}`).join(" ");
-  const inList = orderedIds.map((_, i) => `${2 * n + i + 1}`).join(", ");
+  const cases = orderedIds.map((_, i) => `WHEN $${2 * i + 1} THEN $${2 * i + 2}`).join(" ");
+  const inList = orderedIds.map((_, i) => `$${2 * n + i + 1}`).join(", ");
   await db.execute(`UPDATE notes SET sort_order = CASE id ${cases} END WHERE id IN (${inList})`, [
     ...orderedIds.flatMap((noteId, i) => [noteId, i]),
     ...orderedIds,
@@ -1090,7 +1192,7 @@ export async function getDataCounts(): Promise<DataCounts> {
 
 /**
  * Empties every table (EXPORT_TABLES) and puts back the starting categories, as a new database has them
- * (migrations v14, v17–v20). Settings live in settings.json and aren't touched. One execute() with foreign keys
+ * (migrations v14, v17–v20, v25). Nothing stays in sync_deleted either. Settings live in settings.json and aren't touched. One execute() with foreign keys
  * off, like migrationSql(): the pool's connections have them on, and the order of the deletes then wouldn't
  * matter anyway. Back up first (deleteEverything() in backup.svelte.ts).
  */
@@ -1109,10 +1211,11 @@ DELETE FROM project_templates;
 DELETE FROM clients;
 DELETE FROM inbox_items;
 DELETE FROM categories;
-INSERT INTO categories (id, key, name, description, builtin, for_clients, icon, sort_order) VALUES
-  (2, 'personal', 'Personal', 'Projects for yourself: side projects, hobbies and things you build for fun', 1, 0, 'user', 0),
-  (3, 'study', 'Study', 'Things you''re learning, from uni assignments and exams to online courses and practice projects', 1, 0, 'graduation-cap', 1),
-  (1, 'client', 'Freelance', 'Client work you get paid for', 1, 1, 'briefcase', 2);
+DELETE FROM sync_deleted;
+INSERT INTO categories (id, key, name, description, builtin, for_clients, icon, sort_order, uid, updated_at) VALUES
+  (2, 'personal', 'Personal', 'Projects for yourself: side projects, hobbies and things you build for fun', 1, 0, 'user', 0, '${STARTER_CATEGORY_UIDS[2]}', '${NEVER_EDITED}'),
+  (3, 'study', 'Study', 'Things you''re learning, from uni assignments and exams to online courses and practice projects', 1, 0, 'graduation-cap', 1, '${STARTER_CATEGORY_UIDS[3]}', '${NEVER_EDITED}'),
+  (1, 'client', 'Freelance', 'Client work you get paid for', 1, 1, 'briefcase', 2, '${STARTER_CATEGORY_UIDS[1]}', '${NEVER_EDITED}');
 DELETE FROM sqlite_sequence WHERE name <> 'categories';
 COMMIT;
 PRAGMA foreign_keys = ON;`);

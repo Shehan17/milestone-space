@@ -9,6 +9,84 @@
  * rebuilds: with foreign keys on, "DROP TABLE projects" would cascade-delete every
  * milestone and task.
  */
+/** Now, as sync columns store it: UTC with milliseconds, "2026-12-27T13:40:35.260Z". */
+const SYNC_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+
+/**
+ * The same uid on every install for the three starting categories (ids 1-3), so two devices don't end up with two of
+ * each. Never change them. One nobody has edited also has updated_at NEVER_EDITED, so a new device's untouched copy
+ * never beats a real edit.
+ */
+export const STARTER_CATEGORY_UIDS = {
+  1: "00000000000000000000000000000001",
+  2: "00000000000000000000000000000002",
+  3: "00000000000000000000000000000003",
+} as const;
+export const NEVER_EDITED = "1970-01-01T00:00:00.000Z";
+
+/**
+ * Part of v25, so never edit it. Triggers that keep a table's uid, updated_at and the sync_deleted list right for
+ * every write, also for rows deleted or changed by a foreign key. `skipUpdate`: SQL for changes that don't count as
+ * an edit. DROP TABLE drops them: a later migration that rebuilds one of these tables must create them again.
+ */
+function syncTriggersV25(table: string, skipUpdate = "0"): string {
+  const deleted = `SELECT 1 FROM sync_deleted WHERE table_name = '${table}' AND uid = NEW.uid`;
+  return `
+  CREATE TRIGGER ${table}_sync_insert AFTER INSERT ON ${table}
+  WHEN NEW.uid IS NULL OR NEW.updated_at IS NULL OR EXISTS (${deleted})
+  BEGIN
+    UPDATE ${table} SET
+      uid = COALESCE(NEW.uid, lower(hex(randomblob(16)))),
+      updated_at = CASE WHEN NEW.uid IS NULL OR NEW.updated_at IS NULL OR EXISTS (${deleted}) THEN ${SYNC_NOW} ELSE NEW.updated_at END
+    WHERE id = NEW.id;
+    DELETE FROM sync_deleted WHERE table_name = '${table}' AND uid = NEW.uid;
+  END;
+  CREATE TRIGGER ${table}_sync_update AFTER UPDATE ON ${table}
+  WHEN NEW.updated_at IS OLD.updated_at AND NOT (${skipUpdate})
+  BEGIN
+    UPDATE ${table} SET updated_at = ${SYNC_NOW} WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER ${table}_sync_delete AFTER DELETE ON ${table}
+  WHEN OLD.uid IS NOT NULL
+  BEGIN
+    INSERT OR REPLACE INTO sync_deleted (table_name, uid, deleted_at) VALUES ('${table}', OLD.uid, ${SYNC_NOW});
+  END;`;
+}
+
+/** Part of v25, so never edit it. Adds and fills uid and updated_at (from `lastEdit`), then the triggers. */
+function addSyncV25(table: string, lastEdit = "created_at", skipUpdate?: string): string {
+  // notes already has updated_at.
+  const addUpdatedAt = lastEdit === "updated_at" ? "" : `ALTER TABLE ${table} ADD COLUMN updated_at TEXT;`;
+  return `
+  ALTER TABLE ${table} ADD COLUMN uid TEXT;
+  ${addUpdatedAt}
+  UPDATE ${table} SET
+    uid = lower(hex(randomblob(16))),
+    updated_at = COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', ${lastEdit}), ${SYNC_NOW});
+  ${table === "categories" ? STARTER_CATEGORIES_V25 : ""}
+  CREATE UNIQUE INDEX idx_${table}_uid ON ${table}(uid);
+  ${syncTriggersV25(table, skipUpdate)}`;
+}
+
+/** Part of v25, so never edit it. The starting categories' fixed uids, and NEVER_EDITED for those still as they came. */
+const STARTER_CATEGORIES_V25 = `
+  UPDATE categories SET uid = CASE id
+    WHEN 1 THEN '${STARTER_CATEGORY_UIDS[1]}' WHEN 2 THEN '${STARTER_CATEGORY_UIDS[2]}' ELSE '${STARTER_CATEGORY_UIDS[3]}' END
+  WHERE id IN (1, 2, 3) AND builtin = 1;
+  UPDATE categories SET updated_at = '${NEVER_EDITED}'
+  WHERE (id = 2 AND builtin = 1 AND name = 'Personal' AND icon = 'user' AND for_clients = 0 AND sort_order = 0
+      AND description = 'Projects for yourself: side projects, hobbies and things you build for fun')
+    OR (id = 3 AND builtin = 1 AND name = 'Study' AND icon = 'graduation-cap' AND for_clients = 0 AND sort_order = 1
+      AND description = 'Things you''re learning, from uni assignments and exams to online courses and practice projects')
+    OR (id = 1 AND builtin = 1 AND name = 'Freelance' AND icon = 'briefcase' AND for_clients = 1 AND sort_order = 2
+      AND description = 'Client work you get paid for');`;
+
+/** Part of v25, so never edit it. A project's folder is only on this computer: changing just that isn't an edit. */
+const ONLY_FOLDER_CHANGED_V25 = `OLD.local_path IS NOT NEW.local_path
+    AND ${["category_id", "client_id", "name", "description", "status", "deadline", "color", "pinned_at", "created_at"]
+      .map((c) => `OLD.${c} IS NEW.${c}`)
+      .join(" AND ")}`;
+
 export const MIGRATIONS: string[] = [
   // v1: the original client-tracker schema. Uses IF NOT EXISTS because databases
   // created before migrations existed already have these tables.
@@ -408,6 +486,38 @@ export const MIGRATIONS: string[] = [
   // v22: milestones get a start date next to their due date (optional, like it).
   `
   ALTER TABLE milestones ADD COLUMN start_date TEXT;
+  `,
+
+  // v23: when a task was completed. Tasks already done keep NULL: nobody recorded when, so don't guess.
+  `
+  ALTER TABLE tasks ADD COLUMN completed_at TEXT;
+  `,
+
+  // v24: the same for milestones; ones already done keep NULL too.
+  `
+  ALTER TABLE milestones ADD COLUMN completed_at TEXT;
+  `,
+
+  // v25: the groundwork for syncing with another device later. Nothing uses it yet. Every synced row gets a permanent
+  // random uid (ids count up on each device, so they'd clash) and updated_at (its last edit, UTC); sync_deleted lists
+  // deleted rows, so they don't come back from another device. Triggers do all of it, so db.ts doesn't have to.
+  `
+  CREATE TABLE sync_deleted (
+    table_name TEXT NOT NULL,
+    uid        TEXT NOT NULL,
+    deleted_at TEXT NOT NULL,
+    PRIMARY KEY (table_name, uid)
+  );
+  ${addSyncV25("categories")}
+  ${addSyncV25("clients")}
+  ${addSyncV25("projects", "created_at", ONLY_FOLDER_CHANGED_V25)}
+  ${addSyncV25("milestones")}
+  ${addSyncV25("tasks")}
+  ${addSyncV25("inbox_items")}
+  ${addSyncV25("notes", "updated_at")}
+  ${addSyncV25("project_links")}
+  ${addSyncV25("project_details")}
+  ${addSyncV25("project_templates")}
   `,
 ];
 
