@@ -12,10 +12,13 @@
 </script>
 
 <svelte:head>
-  <title>{site.name}: projects, milestones and deadlines in one place</title>
+  <title>{site.name}: free offline project tracker for Windows</title>
   <meta name="description" content={site.description} />
   <meta property="og:title" content={site.name} />
   <meta property="og:description" content={site.description} />
+  <meta property="og:url" content="https://shehan17.github.io/milestone-space/" />
+  <link rel="canonical" href="https://shehan17.github.io/milestone-space/" />
+  <meta name="google-site-verification" content="NN_CZeCzwCnH5xuGZltOs81yu0hO2MacY97iaIx3cXs" />
 </svelte:head>
 
 <!-- Hero -->
