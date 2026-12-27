@@ -5,6 +5,7 @@
   import { formatDateTime } from "$lib/dates";
   import { openFeedback } from "$lib/feedback.svelte";
   import { settings } from "$lib/settings.svelte";
+  import { openTutorial } from "$lib/tutorial.svelte";
   import { checkForUpdates, openReleasePage, update } from "$lib/updates.svelte";
   import SettingRow from "./SettingRow.svelte";
   import SettingsCard from "./SettingsCard.svelte";
@@ -57,6 +58,9 @@
 </SettingsCard>
 
 <SettingsCard title="Help and links" icon="globe">
+  <SettingRow label="Tutorial" description="A one-minute tour of the app." keywords="help guide tour getting started learn how to">
+    <button type="button" class="btn btn-secondary btn-sm" onclick={() => openTutorial()}>Show tutorial</button>
+  </SettingRow>
   <SettingRow label="Send feedback" keywords="bug report problem idea contact">
     <button type="button" class="btn btn-secondary btn-sm" onclick={() => openFeedback()}>
       <Icon name="mail" size={14} />Send feedback

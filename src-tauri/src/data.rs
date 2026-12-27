@@ -73,6 +73,33 @@ pub fn safety_backup_path(app: AppHandle, stamp: String) -> Result<String, Strin
     Ok(display(&data_dir(&app)?.join(format!("{DB_FILE}.backup-before-restore-{stamp}"))))
 }
 
+/// Where the copy made before a database upgrade is written while it isn't complete yet. Clears a leftover one.
+#[tauri::command]
+pub fn upgrade_backup_temp_path(app: AppHandle) -> Result<String, String> {
+    let path = data_dir(&app)?.join(format!("{DB_FILE}.backup-incomplete"));
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Couldn't replace {}: {e}", path.display())),
+        _ => Ok(display(&path)),
+    }
+}
+
+/// Gives the finished copy its name, e.g. tracker.db.backup-before-v25.db (-2, -3... when there is one already).
+/// It ends in .db so that Restore from a backup lists it.
+#[tauri::command]
+pub fn keep_upgrade_backup(app: AppHandle, version: u32) -> Result<String, String> {
+    let dir = data_dir(&app)?;
+    let name = format!("{DB_FILE}.backup-before-v{version}");
+    let mut path = dir.join(format!("{name}.db"));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{name}-{n}.db"));
+        n += 1;
+    }
+    std::fs::rename(dir.join(format!("{DB_FILE}.backup-incomplete")), &path)
+        .map_err(|e| format!("Couldn't save the backup {}: {e}", path.display()))?;
+    Ok(display(&path))
+}
+
 /// Deletes the oldest app-made backups in the folder so that `keep` remain. Other files are
 /// never touched. Returns how many were deleted.
 #[tauri::command]

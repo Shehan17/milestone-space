@@ -105,14 +105,29 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   connection pool, so separate calls may hit different connections, and sqlx turns foreign
   keys ON for every connection. With them on, `DROP TABLE projects` cascade-deletes all
   milestones and tasks. sqlx runs multi-statement strings on one connection.
+- Before migrating an existing database, `db.ts` saves a copy next to it: `tracker.db.backup-before-v<newest>.db` (-2, -3...
+  if taken; `keep_upgrade_backup` in `data.rs`). No copy, no migration. A failure throws `DatabaseUpgradeError`,
+  which `+layout.svelte` shows instead of the app (`UpgradeError.svelte`), and closes the pool to roll back.
+- Groundwork for optional sync with a phone later (v25; nothing uses it yet, and the app never needs an account): the
+  ten synced tables (all of `EXPORT_TABLES` but `project_notes`) have `uid` (random, permanent; the starting categories
+  have fixed ones, `STARTER_CATEGORY_UIDS`) and `updated_at` (last edit, UTC with ms), and `sync_deleted` lists deleted
+  rows. **Triggers** (`<table>_sync_insert/_update/_delete`) fill them in, so never write them in `db.ts`. Changing only
+  a project's `local_path` isn't an edit. `id` is still what links, URLs and queries use. A new table with user data
+  needs the same columns and triggers. In a migration, an UPDATE of a synced table counts as an edit unless it sets
+  `updated_at` to something else.
 - Rebuilding a table (SQLite can't alter NOT NULL etc.): create `x_new`, copy rows keeping ids,
-  drop `x`, rename `x_new` to `x`, recreate its indexes.
+  drop `x`, rename `x_new` to `x`, recreate its indexes
+  and, for a synced table, its `uid` index and three triggers (DROP TABLE drops them; copy `uid` and `updated_at` too).
 - Before shipping a risky migration, test it against a copy of the real `tracker.db` and
   compare row counts before/after.
 - Conventions: dates are `"YYYY-MM-DD"` text (from `<input type="date">`; `""` saved as NULL);
   `created_at` is SQLite `datetime('now')`; `is_done` is 0/1 in SQL, mapped to boolean in
   `db.ts`. Tasks also have `status` (todo / in_progress / done, for the Kanban board); `is_done`
   must always equal `status = 'done'`, so write both together (only via `db.ts`).
+  `tasks.completed_at` (v23, UTC datetime) goes with them: set when a task becomes done (`completedAtSql()`), kept
+  while it stays done, NULL when open. Tasks done before v23 have NULL: treat it as "unknown", don't backfill it.
+  `milestones.completed_at` (v24) works the same. An Undo that can make a reopened milestone done again restores its
+  old date with `rememberMilestoneDates()`.
   `projects.client_id` is only set when the project's category is for clients. `tasks.project_id` is NULL for a **Misc task**
   (to-dos that need no project, like "pay a bill", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
   ("General tasks") on the sidebar, the page title and in sentences, `MISC_LABEL` ("General") where a project name
@@ -226,6 +241,11 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   completed projects from lists when "Move to Archive" is on, and the Today greeting uses `display_name`.
 - The main window runs reminders (`notifications.ts`, once a minute) and automatic backups
   (every 15 min) from `+layout.svelte`; it keeps running while hidden in the tray.
+- Tutorial (`src/lib/tutorial.svelte.ts` has the steps, `Tutorial.svelte` in `+layout.svelte` shows them): a spotlight
+  tour that opens once, only while there are no projects, tasks, people or inbox items (so never after an update), and
+  from Settings › About. Seen or skipped is `localStorage` `milestonespace.tutorialSeen`. A step points at an element with
+  `data-tour="name"` (sidebar links use their href); when it isn't shown the card is centered. Keep the steps in line
+  with the pages they describe; doing the first steps stays with Today's Getting started list.
 - Update check (`src/lib/updates.svelte.ts`): the main window asks the GitHub API for the latest release 20 s after
   start and once a day (not in dev; `settings.check_for_updates`, Settings › About also has Check for updates). A newer one
   shows a toast with Download, which opens the release page; installing stays manual. No updater plugin or keys.
@@ -255,6 +275,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   While quick capture is open the widget (if on) is raised just under the box and goes back to its layer when the box
   hides, so every hide goes through Rust (`hide_quick`; the box calls `hideQuickCapture()`, never `appWindow.hide()`)
   and `widget_win::set_quick_open`.
+  Neither `quick` nor `widget` draws its own border: Windows 11 rounds them and draws the line around the curve, and
+  `applyWindowEdge()` (`windowEdge.svelte.ts` → `frame_win.rs`) gives it the theme's `--line-strong`. A CSS border there
+  is square and gets cut at the corners; it's only the Windows 10 fallback.
   `tauri-plugin-window-state` keeps only its position and size (`window-state.json` / `window-state-dev.json`
   in the app config folder); the widget calls `save_widget_state` after a move or resize.
 - Closing `main` hides it to the tray (Quit is in the tray menu), unless "Close to tray" is off.
@@ -301,9 +324,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), `track` (progress
   bars and rings), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent
-  buttons),
+  buttons: dark in Dusk and Dawn, so never `text-white` there),
   `danger danger-solid warning success`. Use only these (`bg-surface`, `text-faint`, `border-line`...),
-  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 5 themes or the accent
+  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 7 themes or the accent
   picker (`theme.ts`). Every text token passes WCAG AA on every surface, chrome included (the light themes'
   accent picker shades too); keep it that way. The light themes give thin marks more weight through `--track`,
   `--toggle-border` (the done toggle's ring) and `--dot-ring` (`ProjectDot`'s edge); in dark themes those equal the

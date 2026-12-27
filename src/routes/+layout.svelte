@@ -11,8 +11,10 @@
   import Sidebar from "$lib/components/Sidebar.svelte";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Toaster from "$lib/components/Toaster.svelte";
+  import Tutorial from "$lib/components/Tutorial.svelte";
   import { runAutoBackup } from "$lib/backup.svelte";
-  import { initDb } from "$lib/db";
+  import { DatabaseUpgradeError, initDb } from "$lib/db";
+  import UpgradeError from "$lib/components/UpgradeError.svelte";
   import { onInboxChanged, refreshInboxCount } from "$lib/inbox.svelte";
   import { checkNotifications } from "$lib/notifications";
   import { settings } from "$lib/settings.svelte";
@@ -20,6 +22,8 @@
   import { checkForUpdatesQuietly } from "$lib/updates.svelte";
   import { applyAppearance, followThemeChanges } from "$lib/theme";
   import { toast } from "$lib/toast.svelte";
+  import { startTutorialIfNew } from "$lib/tutorial.svelte";
+  import { applyWindowEdge } from "$lib/windowEdge.svelte";
 
   let { children } = $props();
 
@@ -39,19 +43,30 @@
     if (!isText) event.preventDefault();
   }
 
+  /** Set when the database couldn't be updated for this version: nothing else can work then. */
+  let upgradeError = $state.raw<DatabaseUpgradeError | null>(null);
+
   onMount(() => {
     // Any failed database call that isn't caught on a page ends up here, as an error message.
     const showError = (event: PromiseRejectionEvent) => {
+      if (event.reason instanceof DatabaseUpgradeError) return; // every page gets it; shown once, below
       toast.error("Something went wrong. Your last change may not have been saved.", event.reason);
     };
     window.addEventListener("unhandledrejection", showError);
     initDb()
-      .then(() => (bare ? undefined : refreshInboxCount()))
-      .catch((e) => toast.error("Couldn't open the database", e));
+      .then(() => (bare ? undefined : Promise.all([refreshInboxCount(), startTutorialIfNew()])))
+      .catch((e) => {
+        if (e instanceof DatabaseUpgradeError) upgradeError = e;
+        else toast.error("Couldn't open the database", e);
+      });
     // Keep the sidebar's Inbox count right when the quick capture window saves something.
     const stopListening = bare ? () => {} : onInboxChanged(refreshInboxCount);
     // A theme picked in another window. The accent's shades depend on light / dark, so apply it again.
-    const stopTheme = followThemeChanges(() => applyAppearance(settings));
+    const stopTheme = followThemeChanges(() => {
+      applyAppearance(settings);
+      if (bare) applyWindowEdge();
+    });
+    if (bare) applyWindowEdge();
     // The widget opens a page here (open_main in src-tauri/src/lib.rs).
     const stopNavigate = bare ? undefined : listen<string>("navigate", ({ payload }) => goto(payload));
 
@@ -84,6 +99,15 @@
 
 {#if bare}
   {@render children()}
+{:else if upgradeError}
+  <div class="flex h-screen flex-col overflow-hidden bg-chrome">
+    <TitleBar />
+    <main class="mx-2.5 mb-2.5 min-h-0 flex-1 overflow-y-auto rounded-card border border-line bg-canvas">
+      <UpgradeError error={upgradeError} />
+    </main>
+  </div>
+  <FeedbackDialog />
+  <Toaster />
 {:else}
   <!-- Title bar on top, then the sidebar and the page as two panels on the window's chrome. -->
   <div class="flex h-screen flex-col overflow-hidden bg-chrome">
@@ -99,5 +123,6 @@
   <QuickAdd />
   <FeedbackDialog />
   <ShortcutsHelp />
+  <Tutorial />
   <Toaster />
 {/if}

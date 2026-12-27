@@ -14,7 +14,7 @@
   import Skeleton from "$lib/components/Skeleton.svelte";
   import TaskForm, { defaultProjectId, emptyTask, rememberProject } from "$lib/components/TaskForm.svelte";
   import TaskRow from "$lib/components/TaskRow.svelte";
-  import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTaskStatus, setTasksPlanned, stashTask, updateTask } from "$lib/db";
+  import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTasksPlanned, stashTask, updateTask } from "$lib/db";
   import { todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
   import { onDataChanged } from "$lib/quickadd.svelte";
@@ -163,13 +163,12 @@
   }
 
   async function toggle(t: Task) {
-    const previous = t.status;
-    await setTaskDone(t.id, !t.is_done);
+    const undo = await setTaskDone(t.id, !t.is_done);
     await load();
     // With a status filter the task leaves the list, so say where it went and offer Undo.
     if (!matchesStatus({ ...t, is_done: !t.is_done, status: t.is_done ? "todo" : "done" }, statusFilter)) {
       toast.undo(t.is_done ? "Task reopened" : "Task completed", async () => {
-        await setTaskStatus(t.id, previous);
+        await undo();
         await load();
       });
     }

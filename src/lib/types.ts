@@ -52,7 +52,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 export const MISC_LABEL = "General";
 /** The page's name (sidebar, page title, sentences); MISC_LABEL is the short one where a project name would be. */
 export const MISC_PAGE = "General tasks";
-/** Their dot is neutral (a theme color, so it follows the 5 themes). */
+/** Their dot is neutral (a theme color, so it follows every theme). */
 export const MISC_COLOR = "var(--faint)";
 
 /** False for tasks of projects left out of a list (archived, completed); tasks with no project always count. */
@@ -142,6 +142,11 @@ export const CATEGORY_ICONS = [
 
 export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
+/** A category's saved icon, or the folder when it's missing or not one of CATEGORY_ICONS. */
+export function categoryIcon(icon: string | null | undefined): CategoryIcon {
+  return CATEGORY_ICONS.find((i) => i === icon) ?? "folder";
+}
+
 /** A project category, editable on the Categories page (migration v17: all equal, ordered, with an icon). */
 export interface CategoryInput {
   name: string;
@@ -212,6 +217,8 @@ export interface MilestoneInput {
 export interface Milestone extends MilestoneInput {
   id: number;
   is_done: boolean;
+  /** When it was completed (SQLite datetime, UTC); null while open, and for milestones done before v24. */
+  completed_at: string | null;
   created_at: string;
   project_name: string;
   project_color: string;
@@ -251,6 +258,8 @@ export interface Task extends TaskInput {
   planned_for: string | null;
   /** When the task was moved to its project's stash (SQLite datetime); null when it isn't stashed. */
   stashed_at: string | null;
+  /** When the task was completed (SQLite datetime, UTC); null while open, and for tasks done before v23. */
+  completed_at: string | null;
   created_at: string;
   /** null (both) for a task with no project. */
   project_name: string | null;
