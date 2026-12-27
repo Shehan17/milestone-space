@@ -142,6 +142,11 @@ export const CATEGORY_ICONS = [
 
 export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
+/** A category's saved icon, or the folder when it's missing or not one of CATEGORY_ICONS. */
+export function categoryIcon(icon: string | null | undefined): CategoryIcon {
+  return CATEGORY_ICONS.find((i) => i === icon) ?? "folder";
+}
+
 /** A project category, editable on the Categories page (migration v17: all equal, ordered, with an icon). */
 export interface CategoryInput {
   name: string;
