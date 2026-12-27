@@ -1029,8 +1029,8 @@ export async function reorderNotes(orderedIds: number[]): Promise<void> {
   if (orderedIds.length === 0) return;
   const db = await getDb();
   const n = orderedIds.length;
-  const cases = orderedIds.map((_, i) => `WHEN ${2 * i + 1} THEN ${2 * i + 2}`).join(" ");
-  const inList = orderedIds.map((_, i) => `${2 * n + i + 1}`).join(", ");
+  const cases = orderedIds.map((_, i) => `WHEN $${2 * i + 1} THEN $${2 * i + 2}`).join(" ");
+  const inList = orderedIds.map((_, i) => `$${2 * n + i + 1}`).join(", ");
   await db.execute(`UPDATE notes SET sort_order = CASE id ${cases} END WHERE id IN (${inList})`, [
     ...orderedIds.flatMap((noteId, i) => [noteId, i]),
     ...orderedIds,
