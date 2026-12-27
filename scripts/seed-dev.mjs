@@ -260,6 +260,7 @@ try {
     for (const t of ["inbox_items", "project_details", "project_links", "project_notes", "notes", "tasks", "milestones", "projects", "clients"]) {
       db.exec(`DELETE FROM ${t}`);
     }
+    db.exec("DELETE FROM sync_deleted"); // filled by the deletes above
   }
   // Databases seeded before the board existed: mark the sample "in progress" tasks. Runs before
   // adding projects, which bring their own in-progress tasks.

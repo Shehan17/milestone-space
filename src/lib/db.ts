@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import Database from "@tauri-apps/plugin-sql";
@@ -27,7 +28,7 @@ import type {
   TaskMention,
   TaskStatus,
 } from "./types";
-import { MIGRATIONS, migrationSql } from "./migrations";
+import { MIGRATIONS, NEVER_EDITED, STARTER_CATEGORY_UIDS, migrationSql } from "./migrations";
 import type { Outline } from "./templates";
 // Only for "Milestone reached" when a task write completes one (syncMilestones).
 import { toast } from "./toast.svelte";
@@ -54,8 +55,15 @@ function announceChange() {
 async function open(): Promise<Database> {
   // Foreign keys are enabled on every connection by default (sqlx).
   const db = await Database.load(DB_URL);
-  if (getCurrentWindow().label === "main") await migrate(db);
-  else await waitForMigrations(db);
+  if (getCurrentWindow().label === "main") {
+    try {
+      await migrate(db);
+    } catch (e) {
+      // A failed migration leaves its transaction open on one of the pool's connections: closing rolls it back.
+      await db.close().catch((closeError) => console.error("Closing the database:", closeError));
+      throw e;
+    }
+  } else await waitForMigrations(db);
   const execute = db.execute.bind(db);
   db.execute = async (...args) => {
     const result = await execute(...args);
@@ -82,10 +90,46 @@ async function waitForMigrations(db: Database) {
   }
 }
 
-/** Runs the migrations this database hasn't had yet (see migrations.ts). */
+/** The database couldn't be updated for this version of the app. +layout.svelte shows it instead of the pages. */
+export class DatabaseUpgradeError extends Error {
+  constructor(
+    /** The copy made before the update; null when making it failed, so the update never started. */
+    readonly backup: string | null,
+    cause: unknown
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "DatabaseUpgradeError";
+  }
+}
+
+/**
+ * Copies the database next to itself before migrations change it (tracker.db.backup-before-v25.db). It gets that name
+ * only once complete, and never replaces an earlier copy. Returns its path.
+ */
+async function backupBeforeUpgrade(db: Database): Promise<string> {
+  await db.execute("VACUUM INTO $1", [await invoke<string>("upgrade_backup_temp_path")]);
+  return invoke<string>("keep_upgrade_backup", { version: MIGRATIONS.length });
+}
+
+/** Runs the migrations this database hasn't had yet (see migrations.ts), after making a copy of it. */
 async function migrate(db: Database) {
   const [{ user_version: version }] = await db.select<{ user_version: number }[]>("PRAGMA user_version");
+  if (version >= MIGRATIONS.length) return;
 
+  // A new database has nothing to copy.
+  const [{ tables }] = await db.select<{ tables: number }[]>(
+    "SELECT COUNT(*) AS tables FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+  );
+  let backup: string | null = null;
+  try {
+    if (tables > 0) backup = await backupBeforeUpgrade(db);
+    await runMigrations(db, version);
+  } catch (e) {
+    throw new DatabaseUpgradeError(backup, e);
+  }
+}
+
+async function runMigrations(db: Database, version: number) {
   if (version < 1) {
     // The first test page created a "tasks" table with only (id, title).
     // CREATE TABLE IF NOT EXISTS would keep that old shape, so drop it.
@@ -102,7 +146,8 @@ async function migrate(db: Database) {
 
 function getDb(): Promise<Database> {
   dbPromise ??= open().catch((e) => {
-    dbPromise = null; // allow a retry on the next call
+    // Allow a retry on the next call, but not of a failed upgrade: every page and timer would try it again.
+    if (!(e instanceof DatabaseUpgradeError)) dbPromise = null;
     throw e;
   });
   return dbPromise;
@@ -1008,7 +1053,7 @@ export async function addNote(owner: NoteOwner, input: NoteInput): Promise<numbe
 export async function updateNote(id: number, input: NoteInput): Promise<void> {
   const db = await getDb();
   await db.execute(
-    "UPDATE notes SET title = $1, content = $2, color = $3, updated_at = datetime('now') WHERE id = $4",
+    "UPDATE notes SET title = $1, content = $2, color = $3 WHERE id = $4", // a trigger sets updated_at (v25)
     [...noteValues(input), id]
   );
 }
@@ -1147,7 +1192,7 @@ export async function getDataCounts(): Promise<DataCounts> {
 
 /**
  * Empties every table (EXPORT_TABLES) and puts back the starting categories, as a new database has them
- * (migrations v14, v17–v20). Settings live in settings.json and aren't touched. One execute() with foreign keys
+ * (migrations v14, v17–v20, v25). Nothing stays in sync_deleted either. Settings live in settings.json and aren't touched. One execute() with foreign keys
  * off, like migrationSql(): the pool's connections have them on, and the order of the deletes then wouldn't
  * matter anyway. Back up first (deleteEverything() in backup.svelte.ts).
  */
@@ -1166,10 +1211,11 @@ DELETE FROM project_templates;
 DELETE FROM clients;
 DELETE FROM inbox_items;
 DELETE FROM categories;
-INSERT INTO categories (id, key, name, description, builtin, for_clients, icon, sort_order) VALUES
-  (2, 'personal', 'Personal', 'Projects for yourself: side projects, hobbies and things you build for fun', 1, 0, 'user', 0),
-  (3, 'study', 'Study', 'Things you''re learning, from uni assignments and exams to online courses and practice projects', 1, 0, 'graduation-cap', 1),
-  (1, 'client', 'Freelance', 'Client work you get paid for', 1, 1, 'briefcase', 2);
+DELETE FROM sync_deleted;
+INSERT INTO categories (id, key, name, description, builtin, for_clients, icon, sort_order, uid, updated_at) VALUES
+  (2, 'personal', 'Personal', 'Projects for yourself: side projects, hobbies and things you build for fun', 1, 0, 'user', 0, '${STARTER_CATEGORY_UIDS[2]}', '${NEVER_EDITED}'),
+  (3, 'study', 'Study', 'Things you''re learning, from uni assignments and exams to online courses and practice projects', 1, 0, 'graduation-cap', 1, '${STARTER_CATEGORY_UIDS[3]}', '${NEVER_EDITED}'),
+  (1, 'client', 'Freelance', 'Client work you get paid for', 1, 1, 'briefcase', 2, '${STARTER_CATEGORY_UIDS[1]}', '${NEVER_EDITED}');
 DELETE FROM sqlite_sequence WHERE name <> 'categories';
 COMMIT;
 PRAGMA foreign_keys = ON;`);

@@ -426,6 +426,8 @@ pub fn run() {
             data::app_paths,
             data::new_backup_path,
             data::safety_backup_path,
+            data::upgrade_backup_temp_path,
+            data::keep_upgrade_backup,
             data::prune_backups,
             data::check_backup,
             data::restore_backup,

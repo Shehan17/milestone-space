@@ -105,8 +105,19 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   connection pool, so separate calls may hit different connections, and sqlx turns foreign
   keys ON for every connection. With them on, `DROP TABLE projects` cascade-deletes all
   milestones and tasks. sqlx runs multi-statement strings on one connection.
+- Before migrating an existing database, `db.ts` saves a copy next to it: `tracker.db.backup-before-v<newest>.db` (-2, -3...
+  if taken; `keep_upgrade_backup` in `data.rs`). No copy, no migration. A failure throws `DatabaseUpgradeError`,
+  which `+layout.svelte` shows instead of the app (`UpgradeError.svelte`), and closes the pool to roll back.
+- Groundwork for optional sync with a phone later (v25; nothing uses it yet, and the app never needs an account): the
+  ten synced tables (all of `EXPORT_TABLES` but `project_notes`) have `uid` (random, permanent; the starting categories
+  have fixed ones, `STARTER_CATEGORY_UIDS`) and `updated_at` (last edit, UTC with ms), and `sync_deleted` lists deleted
+  rows. **Triggers** (`<table>_sync_insert/_update/_delete`) fill them in, so never write them in `db.ts`. Changing only
+  a project's `local_path` isn't an edit. `id` is still what links, URLs and queries use. A new table with user data
+  needs the same columns and triggers. In a migration, an UPDATE of a synced table counts as an edit unless it sets
+  `updated_at` to something else.
 - Rebuilding a table (SQLite can't alter NOT NULL etc.): create `x_new`, copy rows keeping ids,
-  drop `x`, rename `x_new` to `x`, recreate its indexes.
+  drop `x`, rename `x_new` to `x`, recreate its indexes
+  and, for a synced table, its `uid` index and three triggers (DROP TABLE drops them; copy `uid` and `updated_at` too).
 - Before shipping a risky migration, test it against a copy of the real `tracker.db` and
   compare row counts before/after.
 - Conventions: dates are `"YYYY-MM-DD"` text (from `<input type="date">`; `""` saved as NULL);
