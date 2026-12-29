@@ -972,7 +972,7 @@ async function deleteTaskTool(args: Args) {
   const alongside = milestoneRows([task.milestone_id]);
   const before = await rowStamps([...rows, ...alongside]);
   const undo = await deleteTask(task.id);
-  await recordAiChange({ message: `AI deleted the task “${task.title}”`, rows, alongside, before, undo, blocked: projectGone(task.project_id) });
+  await recordAiChange({ deleted: true, message: `AI deleted the task “${task.title}”`, rows, alongside, before, undo, blocked: projectGone(task.project_id) });
   return { deleted: true, title: task.title };
 }
 
@@ -983,7 +983,7 @@ async function deleteIdea(args: Args) {
   const rows: RowRef[] = [{ table: "inbox_items", id }];
   const before = await rowStamps(rows);
   const undo = await deleteInboxItem(id);
-  await recordAiChange({ message: `AI deleted the idea “${oneLine(idea.text)}”`, rows, before, undo });
+  await recordAiChange({ deleted: true, message: `AI deleted the idea “${oneLine(idea.text)}”`, rows, before, undo });
   return { deleted: true };
 }
 
@@ -994,7 +994,7 @@ async function deleteNoteTool(args: Args) {
   notBeingEdited(rows);
   const before = await rowStamps(rows);
   const undo = await deleteNote(note.id);
-  await recordAiChange({ message: `AI deleted the note “${noteName(note)}”`, rows, before, undo, blocked: projectGone(note.project_id) });
+  await recordAiChange({ deleted: true, message: `AI deleted the note “${noteName(note)}”`, rows, before, undo, blocked: projectGone(note.project_id) });
   return { deleted: true };
 }
 
@@ -1005,7 +1005,7 @@ async function deleteLinkTool(args: Args) {
   notBeingEdited(rows);
   const before = await rowStamps(rows);
   const undo = await deleteProjectLink(link.id);
-  await recordAiChange({ message: `AI deleted the link “${link.title}”`, rows, before, undo, blocked: projectGone(link.project_id) });
+  await recordAiChange({ deleted: true, message: `AI deleted the link “${link.title}”`, rows, before, undo, blocked: projectGone(link.project_id) });
   return { deleted: true, title: linkTitle(link.title) };
 }
 
@@ -1018,6 +1018,7 @@ async function deleteMilestoneTool(args: Args) {
   const before = await rowStamps([...rows, ...alongside]);
   const undo = await deleteMilestoneWithUndo(milestone.id);
   await recordAiChange({
+    deleted: true,
     message: `AI deleted the milestone “${milestone.title}” from ${milestone.project_name}`,
     rows,
     alongside,
@@ -1067,7 +1068,7 @@ async function deleteProjectTool(args: Args) {
   const { copy, alongside } = await ofProject();
   const before = await rowStamps([...rows, ...alongside]);
   await deleteProject(project.id);
-  await recordAiChange({ message: `AI deleted the project “${project.name}”`, rows, alongside, before, undo: () => restoreProject(copy) });
+  await recordAiChange({ deleted: true, message: `AI deleted the project “${project.name}”`, rows, alongside, before, undo: () => restoreProject(copy) });
   return { deleted: true, name: project.name };
 }
 

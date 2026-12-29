@@ -7,7 +7,7 @@
   import { page } from "$app/state";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "$lib/components/Icon.svelte";
-  import { aiChanges, undoAiChange } from "$lib/aiActivity.svelte";
+  import { aiChanges, markAiChangesSeen, undoAiChange } from "$lib/aiActivity.svelte";
   import { AI_ACTIONS, AI_PERMISSION_ROWS, NEEDS_SEE, type AiPermission } from "$lib/aiPermissions";
   import FilterPills from "$lib/components/FilterPills.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -61,6 +61,22 @@
   let changesCard = $state<HTMLElement>();
   $effect(() => {
     if (page.url.hash === "#ai-changes") changesCard?.scrollIntoView({ block: "start" });
+  });
+
+  /** The list counts as seen once it's on screen with the window in front: Settings may be left open in the tray. */
+  let changesVisible = $state(false);
+  let focused = $state(document.hasFocus());
+  $effect(() => {
+    if (!changesCard) return;
+    const observer = new IntersectionObserver(([card]) => (changesVisible = card.isIntersecting));
+    observer.observe(changesCard);
+    return () => {
+      observer.disconnect();
+      changesVisible = false;
+    };
+  });
+  $effect(() => {
+    if (changesVisible && focused && changes.some((c) => !c.seen)) markAiChangesSeen();
   });
 
   let path = $state("");
@@ -170,7 +186,13 @@
 </script>
 
 <!-- An app may have been installed meanwhile. -->
-<svelte:window onfocus={findApps} />
+<svelte:window
+  onfocus={() => {
+    focused = true;
+    findApps();
+  }}
+  onblur={() => (focused = false)}
+/>
 
 <SettingsCard>
   <SettingRow
@@ -180,6 +202,15 @@
     keywords="mcp claude assistant chatgpt codex read write privacy"
   >
     <input type="checkbox" class="switch" bind:checked={settings.ai_enabled} />
+  </SettingRow>
+  <SettingRow
+    toggle
+    disabled={!settings.ai_enabled}
+    label="Tell me when something is deleted"
+    description="A Windows notification while MilestoneSpace isn't in front. Not in quiet hours."
+    keywords="ai mcp notification alert delete tray"
+  >
+    <input type="checkbox" class="switch" bind:checked={settings.ai_notify_deletes} disabled={!settings.ai_enabled} />
   </SettingRow>
 </SettingsCard>
 

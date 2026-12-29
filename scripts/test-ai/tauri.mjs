@@ -1,5 +1,5 @@
 // Stands in for the other @tauri-apps packages and SvelteKit's $app modules.
-export const state = { onRequest: null, waiting: new Map(), backupFails: false };
+export const state = { onRequest: null, waiting: new Map(), backupFails: false, notifications: [] };
 
 export async function invoke(command, args) {
   if (command === "ai_respond") state.waiting.get(args.id)(args.reply);
@@ -19,5 +19,8 @@ export const getCurrentWindow = () => ({ label: "main" });
 export const getVersion = async () => "0.0.0";
 export const save = async () => null;
 export const openUrl = async () => {};
+export const isPermissionGranted = async () => true;
+export const requestPermission = async () => "granted";
+export const sendNotification = (notification) => state.notifications.push(notification);
 export const goto = async () => {};
 export const page = { url: new URL("http://localhost/") };

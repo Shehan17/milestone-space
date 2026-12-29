@@ -102,6 +102,8 @@ export interface Settings {
   ai_enabled: boolean;
   /** What AI apps may do besides seeing projects, milestones and tasks. */
   ai_permissions: AiPermission[];
+  /** A Windows notification when an AI app deletes something while the app isn't in front (aiActivity.svelte.ts). */
+  ai_notify_deletes: boolean;
 
   // About
   /** Ask GitHub once a day whether there is a newer version (updates.svelte.ts). */
@@ -142,6 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   last_backup_at: null,
   ai_enabled: false,
   ai_permissions: DEFAULT_AI_PERMISSIONS,
+  ai_notify_deletes: true,
   check_for_updates: true,
 };
 

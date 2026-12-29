@@ -12,8 +12,9 @@ import { createServer } from "vite";
 const file = (path) => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
 
 // The theme is applied to the page after a backup saves the settings: here that goes nowhere.
+let inFront = true;
 const nothing = new Proxy(function () {}, {
-  get: (_, key) => (key === Symbol.toPrimitive ? () => "" : nothing),
+  get: (_, key) => (key === "hasFocus" ? () => inFront : key === Symbol.toPrimitive ? () => "" : nothing),
   set: () => true,
   apply: () => nothing,
 });
@@ -338,6 +339,41 @@ test("list_notes stays small, and long notes come in parts", async () => {
   const person = await db.addClient({ name: "Pat", role: "team", email: "", phone: "" });
   const theirs = await db.addNote({ type: "client", id: person }, { title: "Secret", content: "x", color: null });
   assert.doesNotMatch((await ask("list_notes", { note_id: theirs })).error, /Secret/);
+});
+
+test("deletes while the app isn't in front give one notification", async () => {
+  const { settings } = await vite.ssrLoadModule("/src/lib/settings.svelte.ts");
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 3200));
+  const remove = async () => call("delete_task", { task_id: await newTask(), title: "Task" });
+  await remove();
+  inFront = false;
+  settings.ai_notify_deletes = false;
+  await remove();
+  settings.ai_notify_deletes = true;
+  await remove();
+  await remove();
+  await wait();
+  assert.deepEqual(state.notifications.map((n) => n.title), ["AI deleted 2 things"]);
+  // Quiet hours all day.
+  Object.assign(settings, { quiet_hours: true, quiet_start: "00:00", quiet_end: "24:00" });
+  await remove();
+  await wait();
+  assert.equal(state.notifications.length, 1);
+  settings.quiet_hours = false;
+  inFront = true;
+});
+
+test("changes count as unseen until the list was looked at", async () => {
+  activity.markAiChangesSeen();
+  assert.equal(activity.unseenAiChanges(), 0);
+  await newTask();
+  await newTask();
+  assert.equal(activity.unseenAiChanges(), 2);
+  await undo();
+  assert.equal(activity.unseenAiChanges(), 1);
+  activity.markAiChangesSeen();
+  assert.equal(activity.unseenAiChanges(), 0);
+  assert.ok(JSON.parse(stored.get("milestonespace.aiChanges")).every((c) => c.seen));
 });
 
 test("deleting all data empties the list too", async () => {

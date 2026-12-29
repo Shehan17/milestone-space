@@ -28,7 +28,8 @@ export function inQuietHours(now = new Date()): boolean {
   return start <= end ? current >= start && current < end : current >= start || current < end;
 }
 
-async function notify(title: string, body: string) {
+/** Shows a Windows notification, asking for permission the first time. */
+export async function notify(title: string, body: string) {
   let granted = await isPermissionGranted();
   if (!granted) granted = (await requestPermission()) === "granted";
   if (granted) sendNotification({ title, body });

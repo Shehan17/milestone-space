@@ -8,7 +8,9 @@
 import { goto } from "$app/navigation";
 import { rowStamps, type RowRef, type RowStamps, type Undo } from "./db";
 import { notifyInboxChanged } from "./inbox.svelte";
+import { inQuietHours, notify } from "./notifications";
 import { notifyDataChanged } from "./quickadd.svelte";
+import { settings } from "./settings.svelte";
 import { dismissToast, toast, toasts } from "./toast.svelte";
 
 export interface AiChange {
@@ -18,10 +20,14 @@ export interface AiChange {
   undone: boolean;
   /** Made since the app started. */
   canUndo: boolean;
+  /** The list was on screen since: until then it counts for the sidebar's badge. */
+  seen: boolean;
 }
 
 interface NewChange {
   message: string;
+  /** It deleted something: also a Windows notification, see notifyDeleted(). */
+  deleted?: boolean;
   /** Every row the change made, edited or removed. */
   rows: RowRef[];
   /**
@@ -43,7 +49,7 @@ let entries = $state.raw<Entry[]>([]);
 let nextId = 1;
 
 const HISTORY_KEY = "milestonespace.aiChanges";
-type Saved = { at: string; message: string; undone: boolean };
+type Saved = { at: string; message: string; undone: boolean; seen: boolean };
 
 /** The changes from before the app was last closed. */
 let earlier = $state.raw<AiChange[]>(readHistory());
@@ -55,14 +61,14 @@ function readHistory(): AiChange[] {
     return (saved as Partial<Saved>[])
       .filter((c) => typeof c?.message === "string" && !Number.isNaN(Date.parse(c.at ?? "")))
       .slice(0, MAX_CHANGES)
-      .map((c) => ({ id: nextId++, at: new Date(c.at!), message: c.message!, undone: c.undone === true, canUndo: false }));
+      .map((c) => ({ id: nextId++, at: new Date(c.at!), message: c.message!, undone: c.undone === true, canUndo: false, seen: c.seen !== false }));
   } catch {
     return [];
   }
 }
 
 function saveHistory() {
-  const saved: Saved[] = aiChanges().map(({ at, message, undone }) => ({ at: at.toISOString(), message, undone }));
+  const saved: Saved[] = aiChanges().map(({ at, message, undone, seen }) => ({ at: at.toISOString(), message, undone, seen }));
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(saved));
   } catch {
@@ -86,6 +92,35 @@ let burst = { toastId: 0, count: 0 };
 
 export const aiChanges = (): readonly AiChange[] => [...entries, ...earlier].slice(0, MAX_CHANGES);
 
+/** For the badge on Settings. One that was undone needs no look any more. */
+export const unseenAiChanges = () => aiChanges().filter((c) => !c.seen && !c.undone).length;
+
+export function markAiChangesSeen() {
+  if (aiChanges().every((c) => c.seen)) return;
+  entries = entries.map((e) => ({ ...e, seen: true }));
+  earlier = earlier.map((c) => ({ ...c, seen: true }));
+  saveHistory();
+}
+
+/** A burst of deletes is one notification, this long after the last one. */
+const NOTIFY_AFTER = 3000;
+let deletedUnnoticed: string[] = [];
+let notifyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The toast is missed while the app is in the tray or behind other windows, so a delete gets a Windows notification then. */
+function notifyDeleted(message: string) {
+  if (!settings.ai_notify_deletes || document.hasFocus()) return;
+  deletedUnnoticed.push(message);
+  clearTimeout(notifyTimer);
+  notifyTimer = setTimeout(() => {
+    const messages = deletedUnnoticed;
+    deletedUnnoticed = [];
+    if (inQuietHours()) return;
+    const title = messages.length === 1 ? messages[0] : `AI deleted ${messages.length} things`;
+    notify(title, "Undo it in Settings › AI access, under Recent AI changes.").catch((e) => console.error("AI notification:", e));
+  }, NOTIFY_AFTER);
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Runs AI requests and their Undos one at a time, so an Undo never lands in the middle of a request. */
@@ -96,11 +131,12 @@ export function inTurn<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** After a change by an AI app: reloads the open page, lists it, and shows a toast. */
-export async function recordAiChange({ message, rows, alongside = [], before = {}, undo, blocked }: NewChange) {
+export async function recordAiChange({ message, deleted, rows, alongside = [], before = {}, undo, blocked }: NewChange) {
   const after = await rowStamps([...rows, ...alongside]);
-  const entry: Entry = { id: nextId++, at: new Date(), message, undone: false, canUndo: true, rows, alongside, before, after, undo, blocked };
+  const entry: Entry = { id: nextId++, at: new Date(), message, undone: false, canUndo: true, seen: false, rows, alongside, before, after, undo, blocked };
   entries = [entry, ...entries].slice(0, MAX_CHANGES);
   saveHistory();
+  if (deleted) notifyDeleted(message);
   await reload(rows);
 
   if (toasts.some((t) => t.id === burst.toastId)) {

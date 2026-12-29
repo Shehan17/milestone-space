@@ -275,6 +275,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   Ready-made prompts (`PROMPTS`, mcp.rs) are fixed text. Every change goes through `recordAiChange()`
   (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 200, kept in `localStorage`; Restore and Delete all data clear it) with Undo until the app closes,
   refused once a touched row's `updated_at` changed (a task's milestone is only `alongside`: it doesn't block); a burst shares one toast with Review.
+  Changes the user hasn't looked at (`seen`) are counted in a badge on the sidebar's Settings link until that list is on screen.
+  A delete while the window isn't in front also gives a Windows notification (`ai_notify_deletes`, on by default; not in quiet hours).
   Inbox ideas, project notes and links are only in the results of their own tools. Never in any result or error: people,
   notes about people, project details, folders (a link to a folder shows without its path, in its title too; links from an AI must be http(s),
   since clicking one opens it) (`create_project` takes a client's name and only says whether it matched).
