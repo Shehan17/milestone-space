@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { addNote, updateNote } from "$lib/db";
+  import { useEditing } from "$lib/editing.svelte";
   import { PROJECT_COLORS, type Note, type NoteInput, type NoteOwner } from "$lib/types";
   import Icon from "./Icon.svelte";
   import Modal from "./Modal.svelte";
@@ -28,6 +29,7 @@
   let draft = $state<NoteInput>({ title: "", content: "", color: null });
   /** The saved note: set once a new note has been created. */
   let noteId = $state<number | null>(null);
+  useEditing(() => (open && noteId !== null ? { table: "notes", id: noteId } : null));
   let status = $state<"idle" | "saving" | "saved">("idle");
   let textarea = $state<HTMLTextAreaElement>();
 

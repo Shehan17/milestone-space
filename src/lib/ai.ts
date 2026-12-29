@@ -1,47 +1,65 @@
 /**
  * The tools AI apps can use (Settings › AI access). An AI app starts the MCP helper (src-tauri/src/mcp.rs), which
- * passes each call to the running app; Rust checks the AI access setting (ai.rs) and sends it here as "ai-request".
+ * passes each call to the running app; Rust checks the user's switches (ai.rs) and sends it here as "ai-request".
  * Only the main window answers. Everything goes through db.ts, so the app's own rules apply (milestones follow their
  * tasks, completion dates...). Every change goes through recordAiChange() (aiActivity.svelte.ts): a toast, and Undo.
  *
- * Tool names and arguments are declared in mcp.rs: keep both the same. Values come from an AI, so check them here.
- * Results leave out people (names, emails, phones), notes, links and folders: they go to the AI's provider. Inbox
- * ideas are included (list_inbox), which Settings › AI access and the README say.
+ * Tool names, arguments and the switches they need are declared in mcp.rs: keep both the same. Values come from an AI,
+ * so check them here. Results go to the AI's provider: they never have people (names, emails, phones), notes about
+ * people, project details or folders, not in error messages either. Inbox ideas, project notes and links come only from
+ * their own tools, which have their own switches.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { inTurn, recordAiChange } from "./aiActivity.svelte";
+import { backupNow } from "./backup.svelte";
 import { dayFromToday, toDateString, todayString } from "./dates";
 import {
   addInboxItem,
   addMilestone,
+  addNote,
   addProject,
+  addProjectLink,
   addTask,
+  copyProject,
   deleteInboxItem,
   deleteMilestone,
+  deleteMilestoneWithUndo,
+  deleteNote,
   deleteProject,
+  deleteProjectLink,
   deleteTask,
   editTask,
   getCategories,
   getClients,
   getInboxItems,
   getMilestones,
+  getNotes,
   getProject,
+  getProjectLink,
+  getProjectLinks,
+  getProjectNote,
   getProjects,
   getTasks,
-  milestoneHasTasks,
+  milestoneTaskIds,
   projectHasContent,
+  rememberMilestoneDates,
+  restoreProject,
   rowStamps,
   setMilestoneDone,
   setTaskDone,
   updateMilestone,
+  updateNote,
   updateProject,
+  updateProjectLink,
   type RowRef,
 } from "./db";
+import { beingEdited } from "./editing.svelte";
+import { isLocalPath, linkError, normalizeUrl } from "./links";
 import { settings } from "./settings.svelte";
-import { errorText } from "./toast.svelte";
-import { PRIORITIES, PROJECT_COLORS, PROJECT_STATUSES, byTodayOrder, inShownProject, validCategoryId } from "./types";
-import type { Category, Milestone, MilestoneInput, Priority, Project, ProjectInput, ProjectStatus, Task, TaskInput, TaskStatus } from "./types";
+import { errorText, toast } from "./toast.svelte";
+import { LINK_TYPES, PRIORITIES, PROJECT_COLORS, PROJECT_STATUSES, byTodayOrder, inShownProject, validCategoryId } from "./types";
+import type { Category, LinkType, Milestone, MilestoneInput, Note, NoteInput, Priority, Project, ProjectInput, ProjectLink, ProjectLinkInput, ProjectStatus, Task, TaskInput, TaskStatus } from "./types";
 
 type Args = Record<string, unknown>;
 
@@ -273,6 +291,23 @@ function milestoneRows(ids: (number | null)[]): RowRef[] {
   return [...new Set(ids)].filter((id) => id !== null).map((id) => ({ table: "milestones", id }));
 }
 
+const ROW_NAMES: Record<RowRef["table"], string> = {
+  projects: "project",
+  milestones: "milestone",
+  tasks: "task",
+  inbox_items: "idea",
+  notes: "note",
+  project_links: "link",
+};
+
+/** Refuses a change to something the user has open in an edit form: saving the form would silently undo it. */
+function notBeingEdited(rows: RowRef[]) {
+  const row = rows.find(beingEdited);
+  if (!row) return;
+  const what = `${rows.length > 1 ? "a" : "this"} ${ROW_NAMES[row.table]}${rows.length > 1 ? " that this would change" : ""}`;
+  throw new Error(`Nothing was changed: the user has ${what} open for editing in MilestoneSpace. Ask them to save or close it, then try again.`);
+}
+
 interface NewTask {
   input: TaskInput;
   plannedFor: string | null;
@@ -309,13 +344,17 @@ async function addTaskTool(args: Args) {
   const { input, plannedFor } = newTask(args, null, await getProjects(), await getMilestones());
   const alongside = milestoneRows([input.milestone_id]);
   const before = await rowStamps(alongside);
+  const restoreMilestones = await rememberMilestoneDates([input.milestone_id]);
   const id = await addTask(input, plannedFor);
   await recordAiChange({
     message: `AI added the task “${input.title}”`,
     rows: [{ table: "tasks", id }],
     alongside,
     before,
-    undo: async () => void (await deleteTask(id)),
+    undo: async () => {
+      await deleteTask(id);
+      await restoreMilestones();
+    },
   });
   return { added_task_id: id, project_id: input.project_id, milestone_id: input.milestone_id };
 }
@@ -341,9 +380,11 @@ async function addTasksTool(args: Args) {
 
   const alongside = milestoneRows(tasks.map((t) => t.input.milestone_id));
   const before = await rowStamps(alongside);
+  const restoreMilestones = await rememberMilestoneDates(tasks.map((t) => t.input.milestone_id));
   const ids: number[] = [];
   const removeAll = async () => {
     for (const id of ids) await deleteTask(id);
+    await restoreMilestones();
   };
   try {
     for (const { input, plannedFor } of tasks) ids.push(await addTask(input, plannedFor));
@@ -414,10 +455,22 @@ async function updateTaskTool(args: Args) {
   ].filter((change) => change !== false);
   if (changes.length === 0) return { task: taskResult(task), note: "Nothing changed: the task already has these values." };
   const rows: RowRef[] = [{ table: "tasks", id: task.id }];
+  notBeingEdited(rows);
   const alongside = milestoneRows([task.milestone_id, next.milestone_id]);
   const before = await rowStamps([...rows, ...alongside]);
   const undo = await editTask(task, next, plannedFor);
-  await recordAiChange({ message: `AI changed “${next.title}”: ${changes.join(", ")}`, rows, alongside, before, undo });
+  await recordAiChange({
+    message: `AI changed “${next.title}”: ${changes.join(", ")}`,
+    rows,
+    alongside,
+    before,
+    undo,
+    blocked: async () => {
+      const gone = await projectGone(task.project_id)();
+      if (gone || task.milestone_id === null) return gone;
+      return (await getMilestones()).some((m) => m.id === task.milestone_id) ? null : "The milestone it was on was deleted since then.";
+    },
+  });
   return { task: taskResult(await existingTask(task.id)), changed: changes };
 }
 
@@ -426,6 +479,7 @@ async function completeTask(args: Args) {
   const task = await existingTask(id);
   if (task.is_done) return { task_id: id, title: task.title, note: "It was already done." };
   const rows: RowRef[] = [{ table: "tasks", id }];
+  notBeingEdited(rows);
   const alongside = milestoneRows([task.milestone_id]);
   const before = await rowStamps([...rows, ...alongside]);
   const undo = await setTaskDone(id, true);
@@ -461,12 +515,14 @@ async function inboxToTask(args: Args) {
   const ideaRow: RowRef = { table: "inbox_items", id: ideaId };
   const alongside = milestoneRows([input.milestone_id]);
   const before = await rowStamps([ideaRow, ...alongside]);
+  const restoreMilestones = await rememberMilestoneDates([input.milestone_id]);
   const id = await addTask(input, plannedFor);
   let restoreIdea: () => Promise<void>;
   try {
     restoreIdea = await deleteInboxItem(ideaId);
   } catch (e) {
     await deleteTask(id);
+    await restoreMilestones();
     throw e;
   }
   await recordAiChange({
@@ -478,6 +534,7 @@ async function inboxToTask(args: Args) {
     undo: async () => {
       await restoreIdea();
       await deleteTask(id);
+      await restoreMilestones();
     },
   });
   return { added_task_id: id, title: input.title, project_id: input.project_id, milestone_id: input.milestone_id };
@@ -496,7 +553,7 @@ async function createMilestone(args: Args) {
     message: `AI added the milestone “${title}” to ${project.name}`,
     rows: [{ table: "milestones", id }],
     undo: () => deleteMilestone(id),
-    blocked: async () => ((await milestoneHasTasks(id)) ? "The milestone has tasks now. Delete it in its project if you don't want it." : null),
+    blocked: async () => ((await milestoneTaskIds(id)).length > 0 ? "The milestone has tasks now. Delete it in its project if you don't want it." : null),
   });
   return { added_milestone_id: id, project_id: projectId };
 }
@@ -530,6 +587,7 @@ async function updateMilestoneTool(args: Args) {
   const result = { id: milestone.id, ...next, done: milestone.is_done };
   if (changes.length === 0) return { milestone: result, note: "Nothing changed: the milestone already has these values." };
   const rows: RowRef[] = [{ table: "milestones", id: milestone.id }];
+  notBeingEdited(rows);
   const before = await rowStamps(rows);
   await updateMilestone(milestone.id, next);
   await recordAiChange({
@@ -669,6 +727,7 @@ async function updateProjectTool(args: Args) {
   };
   if (changes.length === 0) return { project: await result(), note: "Nothing changed: the project already has these values." };
   const rows: RowRef[] = [{ table: "projects", id: project.id }];
+  notBeingEdited(rows);
   const before = await rowStamps(rows);
   await updateProject(project.id, next);
   await recordAiChange({
@@ -677,8 +736,279 @@ async function updateProjectTool(args: Args) {
     before,
     // The folder as it is now: picking another one doesn't count as an edit (updated_at stays).
     undo: async () => updateProject(project.id, { ...project, local_path: (await existingProject(project.id)).local_path }),
+    blocked: async () => {
+      if (!(await getCategories()).some((c) => c.id === project.category_id)) return "The category it was in was deleted since then.";
+      const clientGone = project.client_id !== null && !(await getClients()).some((c) => c.id === project.client_id);
+      return clientGone ? "The client it was for was deleted since then." : null;
+    },
   });
   return { project: await result(), changed: changes };
+}
+
+/** What a note is called here: its title, else its first line. */
+function noteName(note: Pick<Note, "title" | "content">): string {
+  return oneLine(note.title.trim() || (note.content.split("\n").find((line) => line.trim()) ?? "").trim());
+}
+
+const noteResult = (note: Note) => ({ id: note.id, name: noteName(note), title: note.title || null, content: note.content });
+
+async function listNotes(args: Args) {
+  const project = await existingProject(requiredId(args, "project_id"));
+  const notes = await getNotes({ type: "project", id: project.id });
+  return { project: { id: project.id, name: project.name }, notes: notes.map(noteResult) };
+}
+
+async function listLinks(args: Args) {
+  const project = await existingProject(requiredId(args, "project_id"));
+  const links = await getProjectLinks(project.id);
+  return { project: { id: project.id, name: project.name }, links: links.map(linkResult) };
+}
+
+/** A link can also be a folder on this computer: its path is never shared. */
+const linkResult = ({ id, title, url, type }: ProjectLink) => ({
+  id,
+  title,
+  type,
+  ...(isLocalPath(url) || !isWebAddress(url) ? { folder: "On the user's computer, path not shared" } : { url }),
+});
+
+const isWebAddress = (url: string) => /^https?:\/\//i.test(normalizeUrl(url));
+
+/** Web addresses only: clicking a link opens it, so a path or another scheme from an AI could start a program. */
+function urlArg(args: Args): string | null {
+  const value = textArg(args, "url");
+  if (value === null) return null;
+  if (isLocalPath(value) || !isWebAddress(value) || linkError(value)) throw new Error("url must be a web address, like https://example.com/page.");
+  return normalizeUrl(value);
+}
+
+function linkTypeArg(args: Args): LinkType | null {
+  const value = textArg(args, "type");
+  if (value !== null && !LINK_TYPES.includes(value as LinkType)) throw new Error(`type must be one of: ${LINK_TYPES.join(", ")}.`);
+  return value as LinkType | null;
+}
+
+/** The type for an address when the AI gives none. */
+function linkTypeOf(url: string): LinkType {
+  const { hostname } = new URL(url);
+  const at = (domain: string) => hostname === domain || hostname.endsWith(`.${domain}`);
+  if (at("github.com")) return "github";
+  if (at("figma.com")) return "figma";
+  if (at("drive.google.com")) return "drive";
+  if (at("docs.google.com")) return "docs";
+  return "website";
+}
+
+async function existingLink(id: number): Promise<ProjectLink> {
+  const link = await getProjectLink(id);
+  if (!link) throw new Error(`There is no link with id ${id}. Use list_links to find it.`);
+  return link;
+}
+
+async function addLinkTool(args: Args) {
+  const project = await existingProject(requiredId(args, "project_id"));
+  const title = oneLine(requiredText(args, "title"));
+  const url = urlArg(args);
+  if (url === null) throw new Error("url is required.");
+  const id = await addProjectLink({ project_id: project.id, title, url, type: linkTypeArg(args) ?? linkTypeOf(url) });
+  await recordAiChange({
+    message: `AI added the link “${title}” to ${project.name}`,
+    rows: [{ table: "project_links", id }],
+    undo: async () => void (await deleteProjectLink(id)),
+  });
+  return { link: linkResult(await existingLink(id)) };
+}
+
+/** Changes only what's given. */
+async function updateLinkTool(args: Args) {
+  const link = await existingLink(requiredId(args, "link_id"));
+  const title = textArg(args, "title");
+  const next: ProjectLinkInput = {
+    project_id: link.project_id,
+    title: title === null ? link.title : oneLine(title),
+    url: urlArg(args) ?? link.url,
+    type: linkTypeArg(args) ?? link.type,
+  };
+  const changes = [next.title !== link.title && "title", next.url !== link.url && "address", next.type !== link.type && "type"].filter(
+    (change) => change !== false
+  );
+  if (changes.length === 0) return { link: linkResult(link), note: "Nothing changed: the link already has these values." };
+  const rows: RowRef[] = [{ table: "project_links", id: link.id }];
+  notBeingEdited(rows);
+  const before = await rowStamps(rows);
+  await updateProjectLink(link.id, next);
+  await recordAiChange({
+    message: `AI changed the link “${next.title}”: ${changes.join(", ")}`,
+    rows,
+    before,
+    undo: () => updateProjectLink(link.id, link),
+  });
+  return { link: linkResult(await existingLink(link.id)), changed: changes };
+}
+
+/** A person's note reads as not there. */
+async function existingNote(id: number): Promise<Note> {
+  const note = await getProjectNote(id);
+  if (!note) throw new Error(`There is no project note with id ${id}. Use list_notes to find it.`);
+  return note;
+}
+
+async function addNoteTool(args: Args) {
+  const project = await existingProject(requiredId(args, "project_id"));
+  const title = oneLine(textArg(args, "title") ?? "");
+  const content = textArg(args, "content") ?? "";
+  if (!title && !content) throw new Error("Give a title, content or both.");
+  const id = await addNote({ type: "project", id: project.id }, { title, content, color: null });
+  await recordAiChange({
+    message: `AI added a note to ${project.name}`,
+    rows: [{ table: "notes", id }],
+    undo: async () => void (await deleteNote(id)),
+  });
+  return { added_note_id: id, name: noteName({ title, content }) };
+}
+
+/** Changes only what's given; `clear` empties a field. */
+async function updateNoteTool(args: Args) {
+  const note = await existingNote(requiredId(args, "note_id"));
+  const clear = clearArg(args, ["title", "content"]);
+  const title = textArg(args, "title");
+  const content = textArg(args, "content");
+  notBoth(clear, { title, content });
+  const next: NoteInput = {
+    title: clear.includes("title") ? "" : title === null ? note.title : oneLine(title),
+    content: clear.includes("content") ? "" : (content ?? note.content),
+    color: note.color,
+  };
+  if (!next.title && !next.content.trim()) throw new Error("A note needs a title or content.");
+  if (next.title === note.title && next.content === note.content) {
+    return { note: noteResult(note), unchanged: "Nothing changed: the note already has these values." };
+  }
+  const rows: RowRef[] = [{ table: "notes", id: note.id }];
+  notBeingEdited(rows);
+  const before = await rowStamps(rows);
+  await updateNote(note.id, next);
+  await recordAiChange({ message: `AI changed the note “${noteName(next)}”`, rows, before, undo: () => updateNote(note.id, note) });
+  return { note: noteResult(await existingNote(note.id)) };
+}
+
+// ----- Deleting: one thing per call, and the AI has to name it, so a wrong id can't take the wrong one. -----
+
+function checkName(args: Args, name: string, actual: string) {
+  if (oneLine(requiredText(args, name)) !== oneLine(actual.trim())) {
+    throw new Error(`Nothing was deleted: the one with this id has another ${name}. Look it up again and give its exact ${name}.`);
+  }
+}
+
+/** For Undo: something can't go back into a project that was deleted since. */
+const projectGone = (id: number | null) => async () =>
+  id !== null && !(await getProject(id)) ? "Its project was deleted since then." : null;
+
+async function deleteTaskTool(args: Args) {
+  const task = await existingTask(requiredId(args, "task_id"));
+  checkName(args, "title", task.title);
+  const rows: RowRef[] = [{ table: "tasks", id: task.id }];
+  notBeingEdited(rows);
+  const alongside = milestoneRows([task.milestone_id]);
+  const before = await rowStamps([...rows, ...alongside]);
+  const undo = await deleteTask(task.id);
+  await recordAiChange({ message: `AI deleted the task “${task.title}”`, rows, alongside, before, undo, blocked: projectGone(task.project_id) });
+  return { deleted: true, title: task.title };
+}
+
+async function deleteIdea(args: Args) {
+  const id = requiredId(args, "idea_id");
+  const idea = (await getInboxItems()).find((item) => item.id === id);
+  if (!idea) throw new Error(`There is no idea with id ${id} in the Inbox. Use list_inbox to find it.`);
+  checkName(args, "text", idea.text);
+  const rows: RowRef[] = [{ table: "inbox_items", id }];
+  const before = await rowStamps(rows);
+  const undo = await deleteInboxItem(id);
+  await recordAiChange({ message: `AI deleted the idea “${oneLine(idea.text)}”`, rows, before, undo });
+  return { deleted: true };
+}
+
+async function deleteNoteTool(args: Args) {
+  const note = await existingNote(requiredId(args, "note_id"));
+  checkName(args, "name", noteName(note));
+  const rows: RowRef[] = [{ table: "notes", id: note.id }];
+  notBeingEdited(rows);
+  const before = await rowStamps(rows);
+  const undo = await deleteNote(note.id);
+  await recordAiChange({ message: `AI deleted the note “${noteName(note)}”`, rows, before, undo, blocked: projectGone(note.project_id) });
+  return { deleted: true };
+}
+
+async function deleteLinkTool(args: Args) {
+  const link = await existingLink(requiredId(args, "link_id"));
+  checkName(args, "title", link.title);
+  const rows: RowRef[] = [{ table: "project_links", id: link.id }];
+  notBeingEdited(rows);
+  const before = await rowStamps(rows);
+  const undo = await deleteProjectLink(link.id);
+  await recordAiChange({ message: `AI deleted the link “${link.title}”`, rows, before, undo, blocked: projectGone(link.project_id) });
+  return { deleted: true, title: link.title };
+}
+
+async function deleteMilestoneTool(args: Args) {
+  const milestone = await existingMilestone(requiredId(args, "milestone_id"));
+  checkName(args, "title", milestone.title);
+  const rows: RowRef[] = [{ table: "milestones", id: milestone.id }];
+  const alongside: RowRef[] = (await milestoneTaskIds(milestone.id)).map((id) => ({ table: "tasks", id }));
+  notBeingEdited([...rows, ...alongside]);
+  const before = await rowStamps([...rows, ...alongside]);
+  const undo = await deleteMilestoneWithUndo(milestone.id);
+  await recordAiChange({
+    message: `AI deleted the milestone “${milestone.title}” from ${milestone.project_name}`,
+    rows,
+    alongside,
+    before,
+    undo,
+    blocked: projectGone(milestone.project_id),
+  });
+  return { deleted: true, title: milestone.title, tasks_kept: alongside.length };
+}
+
+/** When the last backup before deleting a project was started. */
+let backedUpAt = "";
+const BACKUP_REUSE_MS = 60 * 60_000;
+
+/**
+ * Recent AI changes, with its Undo, is gone once the app closes, so there is a backup too. The last one will do when
+ * nothing in the project changed since: a backup for each of several projects would push older ones out of the folder.
+ */
+async function backupBeforeDeleting(rows: Record<string, unknown>[]) {
+  const recent = Date.now() - Date.parse(backedUpAt) < BACKUP_REUSE_MS;
+  if (recent && rows.every((row) => String(row.updated_at) < backedUpAt)) return;
+  const startedAt = new Date().toISOString();
+  try {
+    await backupNow();
+  } catch (e) {
+    // The reason can have a folder in it: for the user, not the AI.
+    toast.error("An AI app tried to delete a project. The backup before it didn't work, so nothing was deleted", e);
+    throw new Error("Nothing was deleted: MilestoneSpace makes a backup first, and that didn't work. The user can see why in the app.");
+  }
+  backedUpAt = startedAt;
+}
+
+async function deleteProjectTool(args: Args) {
+  const project = await existingProject(requiredId(args, "project_id"));
+  checkName(args, "name", project.name);
+  const rows: RowRef[] = [{ table: "projects", id: project.id }];
+  const ofProject = async () => {
+    const copy = await copyProject(project.id);
+    const alongside: RowRef[] = (["milestones", "tasks", "notes", "project_links"] as const).flatMap((table) =>
+      copy[table].map((row) => ({ table, id: row.id as number }))
+    );
+    notBeingEdited([...rows, ...alongside]);
+    return { copy, alongside, all: Object.values(copy).flat() };
+  };
+  await backupBeforeDeleting((await ofProject()).all);
+  // Copied again: the user may have changed something during the backup.
+  const { copy, alongside } = await ofProject();
+  const before = await rowStamps([...rows, ...alongside]);
+  await deleteProject(project.id);
+  await recordAiChange({ message: `AI deleted the project “${project.name}”`, rows, alongside, before, undo: () => restoreProject(copy) });
+  return { deleted: true, name: project.name };
 }
 
 /** The same names as TOOLS in mcp.rs (a test there compares them). */
@@ -687,6 +1017,8 @@ const TOOLS: Record<string, (args: Args) => Promise<unknown>> = {
   list_tasks: listTasks,
   list_categories: listCategories,
   list_inbox: listInbox,
+  list_notes: listNotes,
+  list_links: listLinks,
   add_task: addTaskTool,
   add_tasks: addTasksTool,
   update_task: updateTaskTool,
@@ -698,6 +1030,16 @@ const TOOLS: Record<string, (args: Args) => Promise<unknown>> = {
   complete_milestone: completeMilestone,
   create_project: createProject,
   update_project: updateProjectTool,
+  add_note: addNoteTool,
+  update_note: updateNoteTool,
+  add_link: addLinkTool,
+  update_link: updateLinkTool,
+  delete_task: deleteTaskTool,
+  delete_idea: deleteIdea,
+  delete_note: deleteNoteTool,
+  delete_link: deleteLinkTool,
+  delete_milestone: deleteMilestoneTool,
+  delete_project: deleteProjectTool,
 };
 
 async function answer({ id, tool, args, expires_at }: AiRequest) {

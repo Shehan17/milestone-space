@@ -1,104 +1,325 @@
 <!--
-  Settings → AI access: what AI apps may do through the MCP helper (src-tauri/src/mcp.rs), what they changed since the
-  app started, and how to connect one.
+  Settings → AI access: the main switch, how to connect an AI app, a table of what AI apps may see, change and delete
+  through the MCP helper (src-tauri/src/mcp.rs), and what they changed since the app started.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { page } from "$app/state";
   import { invoke } from "@tauri-apps/api/core";
-  import EmptyState from "$lib/components/EmptyState.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { aiChanges, undoAiChange } from "$lib/aiActivity.svelte";
+  import { AI_ACTIONS, AI_PERMISSION_ROWS, NEEDS_SEE, type AiPermission } from "$lib/aiPermissions";
+  import FilterPills from "$lib/components/FilterPills.svelte";
+  import Modal from "$lib/components/Modal.svelte";
   import { formatDateTime } from "$lib/dates";
-  import { settings, type AiAccess } from "$lib/settings.svelte";
+  import { settings } from "$lib/settings.svelte";
   import { toast } from "$lib/toast.svelte";
   import SettingBlock from "./SettingBlock.svelte";
   import SettingRow from "./SettingRow.svelte";
   import SettingsCard from "./SettingsCard.svelte";
 
-  const DESCRIPTIONS: Record<AiAccess, string> = {
-    off: "AI apps can't see or change anything.",
-    read: "They can list your projects, milestones, tasks and Inbox ideas.",
-    write: "They can also add and edit projects, milestones and tasks, mark them as done, and add and sort Inbox ideas.",
-  };
+  const isOn = (id: AiPermission) => settings.ai_permissions.includes(id);
+
+  /** Some do nothing without See (NEEDS_SEE), so those turn it on with them, and off again takes them along. */
+  function set(id: AiPermission, on: boolean) {
+    const needed = NEEDS_SEE[id];
+    const others = settings.ai_permissions.filter((p) => p !== id && p !== needed && (on || NEEDS_SEE[p] !== id));
+    const keepNeeded = needed && (on || isOn(needed)) ? [needed] : [];
+    settings.ai_permissions = [...others, ...keepNeeded, ...(on ? [id] : [])];
+  }
+
+  /** The delete switch waiting for a yes, and what it deletes. */
+  let confirming = $state<{ id: AiPermission; label: string } | null>(null);
+
+  function toggle(event: Event & { currentTarget: HTMLInputElement }, id: AiPermission, label: string) {
+    const on = event.currentTarget.checked;
+    if (on && id.startsWith("delete_")) {
+      event.currentTarget.checked = false;
+      confirming = { id, label };
+    } else set(id, on);
+  }
+
+  function confirmDelete() {
+    if (confirming) set(confirming.id, true);
+    confirming = null;
+  }
+
+  let riskyMix = $derived(
+    settings.ai_enabled &&
+      (isOn("see_notes") || isOn("see_links")) &&
+      settings.ai_permissions.some((id) => id.startsWith("delete_"))
+  );
 
   // The dev build is a server of its own, so both can be connected.
   const NAME = import.meta.env.DEV ? "milestonespace-dev" : "milestonespace";
 
+  const FEW = 5;
   let changes = $derived(aiChanges());
+  let showAll = $state(false);
+
+  /** The Review button of the "AI made 8 changes" toast links here with #ai-changes. */
+  let changesCard = $state<HTMLElement>();
+  $effect(() => {
+    if (page.url.hash === "#ai-changes") changesCard?.scrollIntoView({ block: "start" });
+  });
 
   let path = $state("");
+  /** The apps whose own command is on this computer, so Connect can run it (src-tauri/src/connect.rs). */
+  let connectable = $state<string[]>([]);
+  let connecting = $state<string | null>(null);
+  let connected = $state<string[]>([]);
+
+  const findApps = async () => (connectable = await invoke<string[]>("ai_connectable"));
   onMount(async () => {
+    await findApps();
     path = await invoke<string>("ai_helper_path");
   });
 
-  let command = $derived(`claude mcp add --scope user ${NAME} "${path}" mcp`);
-  let config = $derived(JSON.stringify({ mcpServers: { [NAME]: { command: path, args: ["mcp"] } } }, null, 2));
+  async function connectApp(id: string, label: string) {
+    connecting = id;
+    try {
+      await invoke("ai_connect", { app: id });
+      connected = [...connected, id];
+      toast.success(settings.ai_enabled ? `Connected. Restart ${label} to use it.` : "Connected. Now turn on Allow AI apps.");
+    } catch (error) {
+      toast.error(`Couldn't connect ${label}: ${error}`);
+    } finally {
+      connecting = null;
+    }
+  }
 
-  async function copy(text: string, what: string) {
+  /** With the args on one line, so it stays short. */
+  const json = (value: unknown) => JSON.stringify(value, null, 2).replace(/\[\s+"mcp"\s+\]/, '["mcp"]');
+  let config = $derived(json({ mcpServers: { [NAME]: { command: path, args: ["mcp"] } } }));
+
+  interface Step {
+    label: string;
+    /** Its id in connect.rs, if it has a command Connect can run. */
+    connect?: string;
+    /** What to do with the copied text. */
+    how: string;
+    /** Shown instead of `how` next to Connect. */
+    note?: string;
+    text: string;
+  }
+  const TERMINAL = "Not found on this PC. Run the command in a terminal.";
+
+  /** Each app's own way to add a server on this computer, from its documentation (December 2026). */
+  let apps = $derived<{ value: string; label: string; steps: Step[] }[]>([
+    {
+      value: "claude",
+      label: "Claude",
+      steps: [
+        { label: "Claude Code", connect: "claude", how: TERMINAL, text: `claude mcp add --scope user ${NAME} "${path}" mcp` },
+        { label: "Claude Desktop", how: "Add to the file in Settings › Developer › Edit Config, then restart it.", text: config },
+      ],
+    },
+    {
+      value: "openai",
+      label: "Codex and ChatGPT",
+      steps: [
+        {
+          label: "Codex",
+          connect: "codex",
+          how: TERMINAL,
+          note: "Connects the ChatGPT desktop app too.",
+          text: `codex mcp add ${NAME} -- "${path}" mcp`,
+        },
+        { label: "ChatGPT desktop app", how: "Settings › MCP servers › Add server › STDIO. Paste as the command, with the argument mcp.", text: path },
+      ],
+    },
+    {
+      value: "opencode",
+      label: "OpenCode",
+      steps: [{ label: "OpenCode", connect: "opencode", how: TERMINAL, text: `opencode mcp add ${NAME} --global -- "${path}" mcp` }],
+    },
+    {
+      value: "antigravity",
+      label: "Antigravity",
+      steps: [
+        { label: "Antigravity CLI", connect: "antigravity", how: TERMINAL, text: `agy mcp add ${NAME} "${path}" mcp` },
+        { label: "Antigravity app", how: "Add to .gemini\\config\\mcp_config.json in your user folder.", text: config },
+      ],
+    },
+    {
+      value: "cursor",
+      label: "Cursor (Grok Build)",
+      steps: [{ label: "Cursor", how: "Add to .cursor\\mcp.json in your user folder.", text: config }],
+    },
+    {
+      value: "vscode",
+      label: "VS Code",
+      steps: [
+        {
+          label: "VS Code",
+          connect: "vscode",
+          how: "Press Ctrl+Shift+P, choose MCP: Open User Configuration and add it there.",
+          text: json({ servers: { [NAME]: { type: "stdio", command: path, args: ["mcp"] } } }),
+        },
+      ],
+    },
+    { value: "other", label: "Other", steps: [{ label: "Other apps", how: "Add to the app's MCP settings.", text: config }] },
+  ]);
+  let app = $state("claude");
+  let steps = $derived(apps.find((a) => a.value === app)!.steps);
+
+  async function copy(text: string) {
     await navigator.clipboard.writeText(text);
-    toast.success(`${what} copied`);
+    toast.success("Copied");
   }
 </script>
 
-<SettingsCard title="AI access" icon="bot">
+<!-- An app may have been installed meanwhile. -->
+<svelte:window onfocus={findApps} />
+
+<SettingsCard>
   <SettingRow
-    label="Let AI apps use MilestoneSpace"
-    description={DESCRIPTIONS[settings.ai_access]}
-    keywords="mcp claude assistant chatgpt read write privacy"
+    toggle
+    label="Allow AI apps"
+    description="Like ChatGPT and Claude, over MCP. What they read goes to the company behind them."
+    keywords="mcp claude assistant chatgpt codex read write privacy"
   >
-    <select class="input input-sm w-40" bind:value={settings.ai_access} aria-label="Let AI apps use MilestoneSpace">
-      <option value="off">Off</option>
-      <option value="read">Read only</option>
-      <option value="write">Read and write</option>
-    </select>
-    {#snippet below()}
-      <p class="text-xs text-muted">
-        MilestoneSpace itself sends nothing. But what an AI app reads here (project names and descriptions, milestones,
-        tasks, Inbox ideas) goes to the company behind that AI. People, notes, links and folders are never shared, and nothing can be
-        deleted.
-      </p>
-    {/snippet}
+    <input type="checkbox" class="switch" bind:checked={settings.ai_enabled} />
   </SettingRow>
 </SettingsCard>
 
-{#if settings.ai_access === "write" || changes.length > 0}
-  <SettingsCard title="Recent AI changes" icon="rotate-ccw" description="The last 50, until you quit MilestoneSpace.">
-    {#each changes as change (change.id)}
-      <SettingRow label={change.message} description={formatDateTime(change.at)} keywords="undo history activity log">
-        {#if change.undone}
-          <span class="text-xs text-muted">Undone</span>
-        {:else}
-          <button type="button" class="btn btn-secondary btn-sm" onclick={() => undoAiChange(change.id)}>
-            Undo<span class="sr-only">: {change.message}</span>
-          </button>
+<!-- The keywords name every app, so a search finds this card whichever one is picked. -->
+{#snippet connect(keywords: string)}
+  <SettingBlock label="Connect an AI app" {keywords}>
+    <div class="px-5 py-4"><FilterPills options={apps} bind:value={app} label="AI app" /></div>
+  </SettingBlock>
+  {#each steps as step (step.label)}
+    {@const id = step.connect && connectable.includes(step.connect) ? step.connect : null}
+    <SettingRow label={step.label} description={!path ? undefined : id ? step.note : step.how} {keywords}>
+      {#if id}
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          aria-label="Connect {step.label}"
+          disabled={connecting !== null}
+          onclick={() => connectApp(id, step.label)}
+        >
+          {connecting === id ? "Connecting…" : connected.includes(id) ? "Connected" : "Connect"}
+        </button>
+        <button type="button" class="icon-btn" title="Copy instead" aria-label="Copy for {step.label}" onclick={() => copy(step.text)}>
+          <Icon name="copy" size={14} />
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          disabled={!path}
+          aria-label="Copy for {step.label}"
+          onclick={() => copy(step.text)}
+        >
+          <Icon name="copy" size={14} />Copy
+        </button>
+      {/if}
+      {#snippet below()}
+        {#if path}
+          <pre
+            class="rounded-control border border-line bg-canvas px-3 py-2 font-mono text-2xs whitespace-pre-wrap text-muted select-text wrap-anywhere">{step.text}</pre>
         {/if}
-      </SettingRow>
-    {:else}
-      <SettingBlock label="Recent AI changes" keywords="undo history activity log">
-        <EmptyState compact icon="bot" message="No AI changes yet" hint="What an AI app adds or edits shows up here, with Undo." />
-      </SettingBlock>
-    {/each}
-  </SettingsCard>
+      {/snippet}
+    </SettingRow>
+  {/each}
+{/snippet}
+
+<SettingsCard title="Connect an AI app" icon="link" description="Works while MilestoneSpace is running.">
+  {@render connect(
+    "mcp setup guide command config json claude code desktop codex chatgpt openai opencode antigravity google gemini cursor grok build vs code copilot"
+  )}
+</SettingsCard>
+
+<!-- The header's column names and each row's switches share these widths. -->
+{#snippet columns()}
+  <div class="grid w-48 grid-cols-3 justify-items-center text-xs font-medium text-muted" aria-hidden="true">
+    {#each AI_ACTIONS as action (action.id)}<span>{action.label}</span>{/each}
+  </div>
+{/snippet}
+
+<SettingsCard title="Permissions" icon="bot" actions={columns}>
+  {#each AI_PERMISSION_ROWS as row (row.label)}
+    <SettingBlock label={row.label} keywords="mcp claude ai permission privacy see read change write edit delete {row.keywords}">
+      <!-- Not a SettingRow: that one puts the switches under the label when space is short, away from their column names. -->
+      <div class="flex items-center justify-between gap-3 px-5 py-3.5 {settings.ai_enabled ? '' : 'opacity-50'}">
+        <p class="min-w-0 text-sm font-medium text-strong">{row.label}</p>
+        <div class="grid w-48 shrink-0 grid-cols-3 items-center justify-items-center">
+          {#each AI_ACTIONS as action (action.id)}
+            {@const id = row[action.id]}
+            {#if id === "always"}
+              <span class="text-xs text-muted">Always</span>
+            {:else}
+              <input
+                type="checkbox"
+                class="switch"
+                aria-label="{action.label}: {row.label}"
+                checked={isOn(id)}
+                disabled={!settings.ai_enabled}
+                onchange={(event) => toggle(event, id, row.label)}
+              />
+            {/if}
+          {/each}
+        </div>
+      </div>
+    </SettingBlock>
+  {/each}
+  <SettingBlock label="Never shared" keywords="mcp ai privacy people emails phone notes folders details warning delete">
+    <div class="space-y-2 px-5 py-3.5 text-xs text-muted">
+      <p>Never shared: people and notes about them, project details, folder paths. Reconnect the AI app after a change here.</p>
+      {#if riskyMix}
+        <p class="flex gap-2 text-fg">
+          <span class="text-danger"><Icon name="alert" size={16} /></span>
+          With Delete on, text pasted into notes or links could trick an AI into deleting things.
+        </p>
+      {/if}
+    </div>
+  </SettingBlock>
+</SettingsCard>
+
+{#if changes.length > 0}
+  {#snippet more()}
+    <button type="button" class="btn btn-ghost btn-sm" onclick={() => (showAll = !showAll)}>
+      {showAll ? "Show fewer" : `Show all ${changes.length}`}
+    </button>
+  {/snippet}
+  <div bind:this={changesCard} class="scroll-mt-5">
+    <SettingsCard
+      title="Recent AI changes"
+      icon="rotate-ccw"
+      description="Undo works until you quit."
+      actions={changes.length > FEW ? more : undefined}
+    >
+      {#each showAll ? changes : changes.slice(0, FEW) as change (change.id)}
+        <SettingRow label={change.message} description={formatDateTime(change.at)} keywords="undo history activity log">
+          {#if change.undone}
+            <span class="text-xs text-muted">Undone</span>
+          {:else}
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              aria-label="Undo: {change.message}"
+              onclick={() => undoAiChange(change.id)}
+            >
+              Undo
+            </button>
+          {/if}
+        </SettingRow>
+      {/each}
+    </SettingsCard>
+  </div>
 {/if}
 
-<SettingsCard title="Connect an AI app" icon="link" description="Once per app. MilestoneSpace has to be running, the tray is enough.">
-  <SettingRow label="Claude Code" description="Run this command in a terminal." keywords="mcp setup connect command">
-    <button type="button" class="btn btn-secondary btn-sm" disabled={!path} onclick={() => copy(command, "Command")}>
-      <Icon name="copy" size={14} />Copy command
-    </button>
-  </SettingRow>
-  <SettingRow
-    label="Claude Desktop and other apps"
-    description="Add this to the app's MCP settings file, then restart it."
-    keywords="mcp setup connect config json cursor"
-  >
-    <button type="button" class="btn btn-secondary btn-sm" disabled={!path} onclick={() => copy(config, "Configuration")}>
-      <Icon name="copy" size={14} />Copy configuration
-    </button>
-  </SettingRow>
-  <SettingRow
-    label="Ready-made prompts"
-    description="Plan my day, Weekly review and Sort my Inbox. In Claude Code, type / and look for {NAME}."
-    keywords="mcp prompt command slash plan review inbox"
-  />
-</SettingsCard>
+<Modal
+  open={confirming !== null}
+  title="Let AI apps delete {confirming?.label.toLowerCase()}?"
+  submitLabel="Allow"
+  danger
+  onclose={() => (confirming = null)}
+  onsubmit={confirmDelete}
+>
+  <p class="text-sm text-fg">
+    {#if confirming?.id === "delete_projects"}A project goes with everything in it, after a backup.{/if}
+    You can undo a delete under Recent AI changes until you quit. After that, only a backup brings it back.
+  </p>
+</Modal>

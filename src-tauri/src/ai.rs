@@ -41,22 +41,64 @@ pub struct AiRequests {
     waiting: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
 }
 
-/// Why the setting doesn't allow this tool, or None when it does. Anything but "read" and "write" counts as off.
-fn refusal(access: &str, tool: &str) -> Option<String> {
-    let Some(writes) = mcp::tool_writes(tool) else {
+/// The switches in Settings › AI access: id, and what the page calls it. The same ids as in src/lib/aiPermissions.ts.
+/// Seeing projects, milestones and tasks has none: it comes with AI access itself.
+pub const PERMISSIONS: &[(&str, &str)] = &[
+    ("see_inbox", "Inbox ideas: See"),
+    ("see_notes", "Project notes: See"),
+    ("see_links", "Project links: See"),
+    ("change_projects", "Projects and milestones: Change"),
+    ("change_tasks", "Tasks: Change"),
+    ("change_inbox", "Inbox ideas: Change"),
+    ("change_notes", "Project notes: Change"),
+    ("change_links", "Project links: Change"),
+    ("delete_projects", "Projects and milestones: Delete"),
+    ("delete_tasks", "Tasks: Delete"),
+    ("delete_inbox", "Inbox ideas: Delete"),
+    ("delete_notes", "Project notes: Delete"),
+    ("delete_links", "Project links: Delete"),
+];
+
+/// Not a tool: the helper asks with it which tools to offer.
+pub const LIST_ALLOWED: &str = "$allowed_tools";
+
+/// The switches a tool needs that are off.
+fn missing<'a>(granted: &[String], needs: &'a [&'a str]) -> impl Iterator<Item = &'a str> {
+    needs.iter().copied().filter(|need| !granted.iter().any(|g| g == need))
+}
+
+/// The tools to offer. All of them while AI access is off: calling one then tells the AI how to turn it on, and most AI
+/// apps read the list only when they connect.
+fn allowed_tools(enabled: bool, granted: &[String]) -> Vec<&'static str> {
+    mcp::tools().filter(|(_, needs)| !enabled || missing(granted, needs).next().is_none()).map(|(name, _)| name).collect()
+}
+
+/// Why the settings don't allow this tool, or None when they do.
+fn refusal(enabled: bool, granted: &[String], tool: &str) -> Option<String> {
+    let Some((_, needs)) = mcp::tools().find(|(name, _)| *name == tool) else {
         return Some(format!("MilestoneSpace has no tool called {tool}."));
     };
-    match access {
-        "write" => None,
-        "read" if !writes => None,
-        "read" => Some("MilestoneSpace is set to read only for AI apps. The user can change it in Settings › AI access.".into()),
-        _ => Some("AI access is off in MilestoneSpace. The user can turn it on in Settings › AI access.".into()),
+    if !enabled {
+        return Some("AI access is off in MilestoneSpace. The user can turn it on in Settings › AI access.".into());
     }
+    let off: Vec<String> = missing(granted, needs)
+        .map(|id| format!("“{}”", PERMISSIONS.iter().find(|p| p.0 == id).map_or(id, |p| p.1)))
+        .collect();
+    (!off.is_empty()).then(|| {
+        format!("The user hasn't allowed this. Only they can, in MilestoneSpace under Settings › AI access: {}.", off.join(", "))
+    })
 }
 
 /// Runs one request: checks the setting, then waits for the main window's answer.
 pub async fn handle(app: &AppHandle, request: Request) -> Reply {
-    if let Some(reason) = refusal(&app.state::<SettingsState>().get().ai_access, &request.tool) {
+    let settings = app.state::<SettingsState>().get();
+    if request.tool == LIST_ALLOWED {
+        return Reply::Ok(serde_json::json!(allowed_tools(settings.ai_enabled, &settings.ai_permissions)).to_string());
+    }
+    if let Some(reason) = refusal(settings.ai_enabled, &settings.ai_permissions, &request.tool) {
+        return Reply::Error(reason);
+    }
+    if let Some(reason) = mcp::unknown_argument(&request.tool, &request.args) {
         return Reply::Error(reason);
     }
     let requests = app.state::<AiRequests>();
@@ -99,23 +141,66 @@ pub fn ai_helper_path() -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::refusal;
+    use super::*;
 
+    /// What each tool needs, written out again, so a slip in mcp.rs doesn't quietly open something.
+    const EXPECTED: &[(&str, &[&str])] = &[
+        ("list_projects", &[]),
+        ("list_tasks", &[]),
+        ("list_categories", &[]),
+        ("list_inbox", &["see_inbox"]),
+        ("list_notes", &["see_notes"]),
+        ("list_links", &["see_links"]),
+        ("add_task", &["change_tasks"]),
+        ("add_tasks", &["change_tasks"]),
+        ("update_task", &["change_tasks"]),
+        ("complete_task", &["change_tasks"]),
+        ("add_inbox_idea", &["change_inbox"]),
+        ("inbox_to_task", &["see_inbox", "change_inbox", "change_tasks"]),
+        ("create_milestone", &["change_projects"]),
+        ("update_milestone", &["change_projects"]),
+        ("complete_milestone", &["change_projects"]),
+        ("create_project", &["change_projects"]),
+        ("update_project", &["change_projects"]),
+        ("add_note", &["see_notes", "change_notes"]),
+        ("update_note", &["see_notes", "change_notes"]),
+        ("add_link", &["see_links", "change_links"]),
+        ("update_link", &["see_links", "change_links"]),
+        ("delete_link", &["see_links", "delete_links"]),
+        ("delete_task", &["delete_tasks"]),
+        ("delete_idea", &["see_inbox", "delete_inbox"]),
+        ("delete_note", &["see_notes", "delete_notes"]),
+        ("delete_milestone", &["delete_projects"]),
+        ("delete_project", &["delete_projects"]),
+    ];
+
+    /// Every tool against every combination of switches.
     #[test]
-    fn access_levels() {
-        assert!(refusal("off", "list_tasks").is_some());
-        assert!(refusal("something else", "list_tasks").is_some());
-        for tool in ["list_projects", "list_tasks", "list_categories", "list_inbox"] {
-            assert!(refusal("off", tool).is_some(), "{tool}");
-            assert!(refusal("read", tool).is_none(), "{tool}");
+    fn permissions() {
+        assert_eq!(mcp::tools().count(), EXPECTED.len());
+        for combination in 0..1usize << PERMISSIONS.len() {
+            let granted: Vec<String> =
+                PERMISSIONS.iter().enumerate().filter(|(i, _)| combination >> i & 1 == 1).map(|(_, p)| p.0.into()).collect();
+            let offered = allowed_tools(true, &granted);
+            for (tool, needs) in EXPECTED {
+                let allowed = needs.iter().all(|need| granted.iter().any(|g| g == need));
+                assert_eq!(refusal(true, &granted, tool).is_none(), allowed, "{tool} with {granted:?}");
+                assert_eq!(offered.contains(tool), allowed, "{tool} with {granted:?}");
+                assert!(refusal(false, &granted, tool).is_some(), "{tool} while off");
+            }
         }
-        for tool in [
-            "add_task", "add_tasks", "update_task", "complete_task", "add_inbox_idea", "inbox_to_task", "create_milestone",
-            "update_milestone", "complete_milestone", "create_project", "update_project",
-        ] {
-            assert!(refusal("read", tool).is_some(), "{tool}");
-            assert!(refusal("write", tool).is_none(), "{tool}");
-        }
-        assert!(refusal("write", "delete_project").is_some());
+        let all: Vec<String> = PERMISSIONS.iter().map(|p| p.0.into()).collect();
+        assert!(refusal(true, &all, "delete_everything").is_some());
+        assert!(refusal(true, &["anything".into()], "add_task").is_some());
+    }
+
+    /// The Settings page has the same switches.
+    #[test]
+    fn same_switches_as_the_page() {
+        let page = include_str!("../../src/lib/aiPermissions.ts");
+        let ids = page.split_once("export type AiPermission =").unwrap().1.split_once(';').unwrap().0;
+        let ids: Vec<&str> = ids.split('"').skip(1).step_by(2).collect();
+        assert_eq!(ids.len(), PERMISSIONS.len());
+        assert!(PERMISSIONS.iter().all(|p| ids.contains(&p.0)));
     }
 }

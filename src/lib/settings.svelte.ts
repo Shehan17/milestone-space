@@ -3,14 +3,15 @@
  *
  * Saved by Rust as settings.json next to the database (settings-dev.json for the dev build,
  * see src-tauri/src/settings.rs). Rust reads close_to_tray, start_minimized,
- * quick_capture_keys, show_widget, widget_on_top and ai_access itself; the rest is only used here. The color theme is the exception: it
- * stays in localStorage (theme.ts) so app.html can apply it before the first paint.
+ * quick_capture_keys, show_widget, widget_on_top, ai_enabled and ai_permissions itself; the rest is only used here.
+ * The color theme is the exception: it stays in localStorage (theme.ts) so app.html can apply it before the first paint.
  *
  * Loaded once per window in +layout.ts, before any page renders. Every window keeps a copy;
  * saving tells the other windows (the quick capture box) to update theirs.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { DEFAULT_AI_PERMISSIONS, type AiPermission } from "./aiPermissions";
 import { DEFAULT_THEME, applyAppearance, getTheme, setTheme } from "./theme";
 import { BUILTIN_CATEGORY_IDS } from "./types";
 import type { Priority, Project } from "./types";
@@ -34,7 +35,6 @@ export type DateFormat = "d MMM yyyy" | "MMM d, yyyy" | "dd/MM/yyyy" | "MM/dd/yy
 export type TimeFormat = "12h" | "24h";
 export type WeekStart = "monday" | "sunday";
 export type AutoBackup = "off" | "daily" | "weekly";
-export type AiAccess = "off" | "read" | "write";
 export type DoneToggleSide = "left" | "right";
 
 export interface Settings {
@@ -98,8 +98,10 @@ export interface Settings {
   last_backup_at: string | null;
 
   // AI access (checked by Rust, ai.rs)
-  /** What AI apps may do through the MCP helper. */
-  ai_access: AiAccess;
+  /** The main switch: off, AI apps get nothing, whatever ai_permissions says. */
+  ai_enabled: boolean;
+  /** What AI apps may do besides seeing projects, milestones and tasks. */
+  ai_permissions: AiPermission[];
 
   // About
   /** Ask GitHub once a day whether there is a newer version (updates.svelte.ts). */
@@ -138,7 +140,8 @@ export const DEFAULT_SETTINGS: Settings = {
   backup_folder: null,
   backup_keep: 14,
   last_backup_at: null,
-  ai_access: "off",
+  ai_enabled: false,
+  ai_permissions: DEFAULT_AI_PERMISSIONS,
   check_for_updates: true,
 };
 

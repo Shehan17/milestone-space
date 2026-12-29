@@ -24,6 +24,7 @@
   import { dueItems } from "$lib/due";
   import { inbox } from "$lib/inbox.svelte";
   import { ms } from "$lib/motion";
+  import { useEditing } from "$lib/editing.svelte";
   import { hasCaptured, onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived, quickCaptureKeys, setWidgetShown, settings } from "$lib/settings.svelte";
   import { toast } from "$lib/toast.svelte";
@@ -359,6 +360,7 @@
   // ----- Edit a task on today's list -----
   let editOpen = $state(false);
   let editingId = $state<number | null>(null);
+  useEditing(() => (editOpen && editingId !== null ? { table: "tasks", id: editingId } : null));
 
   function openEdit(t: Task) {
     editingId = t.id;

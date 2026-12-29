@@ -57,6 +57,7 @@
     updateTask,
   } from "$lib/db";
   import { daysUntil, formatDate, formatLongDate, formatWeekdayDate, startText, todayString } from "$lib/dates";
+  import { useEditing } from "$lib/editing.svelte";
   import { repoLink } from "$lib/links";
   import { ms } from "$lib/motion";
   import { peopleOnTasks } from "$lib/people";
@@ -355,6 +356,7 @@
 
   // ----- Project edit / delete -----
   let projectFormOpen = $state(false);
+  useEditing(() => (projectFormOpen ? { table: "projects", id: projectId } : null));
   let projectDraft = $state<ProjectInput>(emptyProject());
   let confirmProjectDelete = $state(false);
 
@@ -403,6 +405,7 @@
   // ----- Milestones -----
   let milestoneFormOpen = $state(false);
   let editingMilestoneId = $state<number | null>(null);
+  useEditing(() => (milestoneFormOpen && editingMilestoneId !== null ? { table: "milestones", id: editingMilestoneId } : null));
   let milestoneDraft = $state<MilestoneInput>({ project_id: 0, title: "", description: "", start_date: null, due_date: null });
   let milestoneToDelete = $state<Milestone | null>(null);
 
@@ -491,6 +494,7 @@
 
   let taskFormOpen = $state(false);
   let editingTaskId = $state<number | null>(null);
+  useEditing(() => (taskFormOpen && editingTaskId !== null ? { table: "tasks", id: editingTaskId } : null));
   let taskDraft = $state<TaskInput>(emptyTask(0));
 
   /** New tasks go into the filtered milestone, and the board column they were added from. */

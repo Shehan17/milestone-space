@@ -248,7 +248,7 @@ async function deleteWithUndo(table: UndoableTable, id: number): Promise<Undo> {
 
 /** A row an AI app changed, see aiActivity.svelte.ts. */
 export interface RowRef {
-  table: "projects" | "milestones" | "tasks" | "inbox_items";
+  table: "projects" | "milestones" | "tasks" | "inbox_items" | "notes" | "project_links";
   id: number;
 }
 
@@ -576,11 +576,10 @@ export async function projectHasContent(id: number): Promise<boolean> {
   return found === 1;
 }
 
-/** Whether the milestone has tasks (stashed ones too). */
-export async function milestoneHasTasks(id: number): Promise<boolean> {
+/** The ids of a milestone's tasks (stashed ones too). */
+export async function milestoneTaskIds(id: number): Promise<number[]> {
   const db = await getDb();
-  const [{ found }] = await db.select<{ found: number }[]>("SELECT EXISTS (SELECT 1 FROM tasks WHERE milestone_id = $1) AS found", [id]);
-  return found === 1;
+  return (await db.select<{ id: number }[]>("SELECT id FROM tasks WHERE milestone_id = $1", [id])).map((t) => t.id);
 }
 
 /** Pins a project to the Today page (pinned_at = now) or unpins it (NULL). */
@@ -597,6 +596,48 @@ export async function setProjectPinned(id: number, pinned: boolean): Promise<voi
 export async function deleteProject(id: number): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM projects WHERE id = $1", [id]);
+}
+
+/** What deleting a project takes with it, in the order to put it back (tasks point at milestones). */
+const PROJECT_CONTENT = ["milestones", "tasks", "notes", "project_notes", "project_links", "project_details"] as const;
+
+/** A project's rows as they are in the database. */
+export type ProjectCopy = Record<"projects" | (typeof PROJECT_CONTENT)[number], Record<string, unknown>[]>;
+
+/** A full copy of a project, for restoreProject() (an AI app deleting it, ai.ts). */
+export async function copyProject(id: number): Promise<ProjectCopy> {
+  const db = await getDb();
+  const copy = { projects: await db.select("SELECT * FROM projects WHERE id = $1", [id]) } as ProjectCopy;
+  for (const table of PROJECT_CONTENT) copy[table] = await db.select(`SELECT * FROM ${table} WHERE project_id = $1`, [id]);
+  return copy;
+}
+
+/** Puts a deleted project back as it was, all of it or nothing. */
+export async function restoreProject(copy: ProjectCopy): Promise<void> {
+  const db = await getDb();
+  const project = { ...copy.projects[0] };
+  const people = new Set((await db.select<{ id: number }[]>("SELECT id FROM clients")).map((c) => c.id));
+  // Its client, category or a person on a task may have been deleted in the meantime.
+  if (project.client_id !== null && !people.has(project.client_id as number)) project.client_id = null;
+  const categories = await getCategories();
+  if (!categories.some((c) => c.id === project.category_id)) {
+    project.category_id = categories[0].id;
+    project.client_id = null;
+  }
+  await insertRow("projects", project);
+  try {
+    for (const table of PROJECT_CONTENT) {
+      for (const row of copy[table]) {
+        const mentions = table === "tasks" && {
+          mentions: JSON.stringify(parseMentions(row.mentions).filter((m) => m.client_id === null || people.has(m.client_id))),
+        };
+        await insertRow(table, { ...row, ...mentions });
+      }
+    }
+  } catch (e) {
+    await deleteProject(project.id as number);
+    throw e;
+  }
 }
 
 /**
@@ -675,9 +716,10 @@ export async function setMilestoneDone(id: number, done: boolean): Promise<Undo>
 
 /**
  * For an Undo that may make a reopened milestone done again: call it before the change, and the function it returns
- * after undoing it. That gives the milestones that were done their old completed_at back, instead of now.
+ * after undoing it. That makes the milestones that were done so again, with their old completed_at instead of now.
+ * One without tasks (ticked by hand) isn't done by itself again, see syncMilestones. One with open tasks stays open.
  */
-async function rememberMilestoneDates(ids: (number | null | undefined)[]): Promise<() => Promise<void>> {
+export async function rememberMilestoneDates(ids: (number | null | undefined)[]): Promise<() => Promise<void>> {
   const unique = [...new Set(ids.filter((id): id is number => id != null))];
   if (unique.length === 0) return async () => {};
   const db = await getDb();
@@ -688,7 +730,11 @@ async function rememberMilestoneDates(ids: (number | null | undefined)[]): Promi
   );
   return async () => {
     for (const m of before) {
-      await db.execute("UPDATE milestones SET completed_at = $1 WHERE id = $2 AND is_done = 1", [m.completed_at, m.id]);
+      await db.execute(
+        `UPDATE milestones SET is_done = 1, completed_at = $1 WHERE id = $2 AND (is_done = 1 OR NOT EXISTS
+           (SELECT 1 FROM tasks WHERE milestone_id = $2 AND stashed_at IS NULL AND is_done = 0))`,
+        [m.completed_at, m.id]
+      );
     }
   };
 }
@@ -728,6 +774,26 @@ async function taskMilestoneId(id: number): Promise<number | null> {
 export async function deleteMilestone(id: number): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM milestones WHERE id = $1", [id]);
+}
+
+/** deleteMilestone with an Undo (AI apps, ai.ts): it comes back with the tasks that are still on no other milestone. */
+export async function deleteMilestoneWithUndo(id: number): Promise<Undo> {
+  const db = await getDb();
+  const [row] = await db.select<Record<string, unknown>[]>("SELECT * FROM milestones WHERE id = $1", [id]);
+  const taskIds = await milestoneTaskIds(id);
+  await deleteMilestone(id);
+  return async () => {
+    if (!row) return;
+    await insertRow("milestones", row);
+    for (const taskId of taskIds) {
+      await db.execute("UPDATE tasks SET milestone_id = $1 WHERE id = $2 AND milestone_id IS NULL AND project_id = $3", [
+        id,
+        taskId,
+        row.project_id,
+      ]);
+    }
+    await syncMilestones([id]);
+  };
 }
 
 // ---------- Tasks ----------
@@ -1031,13 +1097,21 @@ export async function getProjectLinks(projectId: number): Promise<ProjectLink[]>
   );
 }
 
-export async function addProjectLink(input: ProjectLinkInput): Promise<void> {
+export async function getProjectLink(id: number): Promise<ProjectLink | null> {
+  const db = await getDb();
+  const [link] = await db.select<ProjectLink[]>("SELECT * FROM project_links WHERE id = $1", [id]);
+  return link ?? null;
+}
+
+/** Returns the new link's id. */
+export async function addProjectLink(input: ProjectLinkInput): Promise<number> {
   const db = await getDb();
   const order = await nextSortOrder(db, "project_links", input.project_id);
-  await db.execute(
+  const result = await db.execute(
     "INSERT INTO project_links (project_id, title, url, type, sort_order) VALUES ($1, $2, $3, $4, $5)",
     [input.project_id, input.title.trim(), input.url.trim(), input.type, order]
   );
+  return result.lastInsertId!;
 }
 
 export async function updateProjectLink(id: number, input: ProjectLinkInput): Promise<void> {
@@ -1089,6 +1163,13 @@ export const moveProjectDetail = (id: number, direction: -1 | 1) => moveRow("pro
 
 /** The owner's column. Only these two fixed names ever go into the SQL. */
 const ownerColumn = (owner: NoteOwner) => (owner.type === "project" ? "project_id" : "client_id");
+
+/** One note card on a project; null when there is none (a person's note doesn't count). */
+export async function getProjectNote(id: number): Promise<Note | null> {
+  const db = await getDb();
+  const [note] = await db.select<Note[]>("SELECT * FROM notes WHERE id = $1 AND project_id IS NOT NULL", [id]);
+  return note ?? null;
+}
 
 /** Pinned first; within each group the order they were arranged in (sort_order). */
 export async function getNotes(owner: NoteOwner): Promise<Note[]> {

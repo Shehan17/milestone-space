@@ -11,6 +11,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - `npm run check` — svelte-check (types + Svelte warnings). Must show 0 errors, 0 warnings.
 - `npm run build` — frontend production build; catches Tailwind `@apply` / routing problems.
 - `cargo check` in `src-tauri/` — Rust side (only needed after Rust/Cargo/tauri.conf changes).
+- `npm run test:ai` — runs the AI tools and their Undo through the real `ai.ts` / `db.ts` on a database in memory
+  (`scripts/test-ai/`).
 - `npm run seed:dev` — adds sample people (Network)/projects/tasks to `tracker-dev.db` only
   (`-- --reset` empties it first). Dates are relative to today. Data is in `scripts/seed-dev.mjs`.
 - **Do not run `npm run tauri dev`** — the user runs the app themselves.
@@ -45,7 +47,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - Settings are `settings.json` (`settings-dev.json` for dev) in the same folder, read/written by
   Rust (`src-tauri/src/settings.rs`). `src/lib/settings.svelte.ts` owns the fields and loads them in
   `+layout.ts` before any page renders; Rust only acts on `close_to_tray`, `start_minimized`,
-  `quick_capture_keys`, `show_widget`, `widget_on_top`, `ai_access`. The quick capture keys and the two widget ones change only through their own
+  `quick_capture_keys`, `show_widget`, `widget_on_top`, `ai_enabled`, `ai_permissions`. The quick capture keys and the two widget ones change only through their own
   commands (`save_settings` keeps Rust's values), and Rust emits `settings-changed` when the tray changes them. The color theme alone stays in localStorage (`theme.ts`, applied in `app.html`).
   `resetSettings()` (Settings › General › Reset) puts every setting and the theme back to the defaults, through
   Rust's commands for the widget and quick capture keys, and returns an Undo. It never touches the database, Start
@@ -127,7 +129,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `tasks.completed_at` (v23, UTC datetime) goes with them: set when a task becomes done (`completedAtSql()`), kept
   while it stays done, NULL when open. Tasks done before v23 have NULL: treat it as "unknown", don't backfill it.
   `milestones.completed_at` (v24) works the same. An Undo that can make a reopened milestone done again restores its
-  old date with `rememberMilestoneDates()`.
+  old date with `rememberMilestoneDates()` (which also makes a hand-ticked one without tasks done again).
   `projects.client_id` is only set when the project's category is for clients. `tasks.project_id` is NULL for a **Misc task**
   (to-dos that need no project, like "pay a bill", migration v10). The UI calls them **General tasks**: `MISC_PAGE`
   ("General tasks") on the sidebar, the page title and in sentences, `MISC_LABEL` ("General") where a project name
@@ -206,7 +208,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   which Ctrl+Z also runs. Deletes that cascade (project, client, milestone) keep a confirm dialog.
 - Notes: `NoteBoard` (project page's "Notes & links" tab, client page) lays cards out as a masonry grid (absolutely
   placed, each in the shortest column), pinned ones first; drag or ←/→ reorders, P pins, Delete deletes with Undo.
-  `NoteCard` renders the markdown (`src/lib/markdown.ts`) with clickable `- [ ]` checkboxes; `NoteEditor` opens a
+  `NoteCard` renders the markdown (`src/lib/markdown.ts`) with clickable `- [ ]` checkboxes, and images as links: a
+  note must never load anything from the internet by itself; `NoteEditor` opens a
   note in a `Modal` with no Save button: it saves as you type and on close, and creates a new note only once it has text.
 - Empty lists use `EmptyState` with an icon (required), a message, a hint and the button that fixes it (`compact`
   in side columns). Loading uses `Skeleton` shaped like the rows it stands for (`variant` `task`, `person`,
@@ -256,20 +259,35 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   "Report on GitHub instead" opens a prefilled issue. With no key only the GitHub link shows. Opened from Settings ›
   About and the Report button every `toast.error` has (the error goes along). A failed send shows in the dialog,
   not as an error toast.
-- AI access (Settings › AI access, `ai_access` off / read / write, off by default): AI apps start `MilestoneSpace.exe mcp`
+- AI access (Settings › AI access, off by default: `ai_enabled` plus a switch per permission in `ai_permissions`): AI apps start `MilestoneSpace.exe mcp`
   (`src-tauri/src/mcp.rs`, official `rmcp` SDK, stdio, no window), which passes each tool call to the running app over a
-  named pipe only this Windows user can open. `ai.rs` checks the setting and sends `ai-request` to the main window, where
+  named pipe only this Windows user can open. `ai.rs` checks the switches on every call and sends `ai-request` to the main window, where
   `src/lib/ai.ts` runs it through `db.ts` (a request older than its 20 s timeout is skipped, so a retry can't double it). The helper never opens the database. Tools:
-  `list_projects`, `list_tasks`, `list_categories`, `list_inbox`, `add_task`, `add_tasks`, `update_task`, `complete_task`,
+  `list_projects`, `list_tasks`, `list_categories`, `list_inbox`, `list_notes`, `list_links`, `add_task`, `add_tasks`, `update_task`, `complete_task`,
   `add_inbox_idea`, `inbox_to_task`, `create_milestone`, `update_milestone`, `complete_milestone`, `create_project`,
-  `update_project`; a new one goes in both `TOOLS` + `input_schema` (mcp.rs) and `TOOLS` (ai.ts); a test compares them.
+  `update_project`, `add_note`, `update_note`, `add_link`, `update_link`, `delete_task`, `delete_idea`, `delete_note`,
+  `delete_link`, `delete_milestone`, `delete_project`; a new one goes in `TOOLS` + `input_schema` (mcp.rs, with the switches it `needs`), `TOOLS` (ai.ts) and
+  `EXPECTED` (the test in ai.rs). The switches (a See / Change / Delete table) are in `aiPermissions.ts` and `PERMISSIONS` (ai.rs): seeing projects,
+  milestones and tasks has none; notes, links and deleting are off by default and stay that way. AI apps are offered only
+  the allowed tools (all of them while AI access is off or the app isn't running, since many ask once), and calls are
+  checked anyway. Deletes take one item, and the AI must give its exact name; `delete_project` makes a backup first (or
+  reuses one from the last hour if nothing in the project changed since) and its Undo puts back a full copy (`copyProject()` / `restoreProject()`).
   Ready-made prompts (`PROMPTS`, mcp.rs) are fixed text. Every change goes through `recordAiChange()`
   (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 50, until the app closes) with Undo,
   refused once a touched row's `updated_at` changed (a task's milestone is only `alongside`: it doesn't block); a burst shares one toast with Review.
-  Results include Inbox ideas (say so wherever privacy is described) but never people, notes, links or folders (`create_project` takes a client's name and only
-  says whether it matched), and there are no delete tools. Edit tools change only the given fields; emptying one takes
+  Inbox ideas, project notes and links are only in the results of their own tools. Never in any result or error: people,
+  notes about people, project details, folders (a link to a folder shows without its path; links from an AI must be http(s),
+  since clicking one opens it) (`create_project` takes a client's name and only says whether it matched).
+  Something open in an edit form can't be changed or deleted by an AI (saving the form would undo it): every form that
+  edits a project, milestone, task, note or link calls `useEditing()` (`editing.svelte.ts`), and the tools
+  `notBeingEdited()`. An argument a tool doesn't have is refused in Rust (`unknown_argument()`, mcp.rs).
+  Edit tools change only the given fields; emptying one takes
   `clear`, never null. The dev build has its own pipe and server name (`milestonespace-dev`); while an AI app is
-  connected to it, its exe is locked and Rust can't rebuild. `cargo test --lib` covers the access levels and the pipe.
+  connected to it, its exe is locked and Rust can't rebuild. `cargo test --lib` covers the access levels, arguments and the pipe; `npm run test:ai` the tools and their Undo.
+  The page treats every AI app alike (a picker with copy buttons, `apps` in `AiSettings.svelte`; formats differ per app): name none as the only one.
+  Connect (`connect.rs`) runs an app's own "add MCP server" command: fixed in Rust, the page only passes the app's id; apps
+  without one, or not found, get Copy. Keep both sides' commands the same. Test it only with the apps' settings folders pointed elsewhere (`real_apps`).
+  Keep its text short. Change / Delete switches that need See (`NEEDS_SEE`) turn it on themselves; none is ever locked.
 - Uncaught promise rejections show as an error toast from `+layout.svelte`, so pages don't
   need their own try/catch.
 - `+layout.svelte` blocks WebView2's right-click menu in every window except in text fields (Cut / Copy /

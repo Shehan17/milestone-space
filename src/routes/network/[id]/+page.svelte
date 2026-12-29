@@ -39,6 +39,7 @@
   import { todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
   import { mentionOf, personDeleteWarning } from "$lib/people";
+  import { useEditing } from "$lib/editing.svelte";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
@@ -116,6 +117,7 @@
   // ----- Tasks -----
   let taskFormOpen = $state(false);
   let editingTaskId = $state<number | null>(null);
+  useEditing(() => (taskFormOpen && editingTaskId !== null ? { table: "tasks", id: editingTaskId } : null));
   let taskDraft = $state<TaskInput>(emptyTask(null));
 
   // Projects a task can be moved to: the shown ones, plus the task's own.

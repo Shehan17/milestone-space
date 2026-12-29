@@ -9,6 +9,7 @@
   import { deleteNote, getNotes, reorderNotes, setNotePinned, updateNote } from "$lib/db";
   import { toggleTaskItem } from "$lib/markdown";
   import { ms } from "$lib/motion";
+  import { onDataChanged } from "$lib/quickadd.svelte";
   import { plainKey } from "$lib/shortcuts.svelte";
   import { toast } from "$lib/toast.svelte";
   import type { Note, NoteOwner } from "$lib/types";
@@ -39,6 +40,9 @@
       load();
     });
   });
+
+  // An AI app changed something (Settings › AI access).
+  onDataChanged(load);
 
   type Group = "pinned" | "others";
   const groupOf = (note: Note): Group => (note.pinned_at ? "pinned" : "others");

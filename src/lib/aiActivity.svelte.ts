@@ -65,7 +65,7 @@ export async function recordAiChange({ message, rows, alongside = [], before = {
     burst.count++;
     burst.toastId = toast.info(`AI made ${burst.count} changes`, {
       detail: `Latest: ${message}`,
-      action: { label: "Review", run: () => goto("/settings?section=ai") },
+      action: { label: "Review", run: () => goto("/settings?section=ai#ai-changes") },
     });
   } else {
     burst = { toastId: toast.undo(message, () => undoAiChange(entry.id)), count: 1 };

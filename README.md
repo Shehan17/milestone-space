@@ -127,9 +127,9 @@ backups and more.
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.
 - **Backups**: automatic backups to a folder you choose, manual backup and restore.
-- **AI access** (from 0.4, optional): let Claude Code or another MCP app on your computer list, add and edit your
-  projects, milestones and tasks, and sort your Inbox. Off, read only, or read and write. Recent AI changes are listed in
-  Settings with Undo, and it can't delete anything.
+- **AI access** (from 0.4, optional): let ChatGPT, Claude or another MCP app on your computer list, add and edit your
+  projects, milestones and tasks, and sort your Inbox. A switch for each thing it may see, change or delete; notes, links
+  and deleting are off until you turn them on. Recent AI changes are listed in Settings with Undo.
 - **Themes**: 5 color themes plus an accent color.
 - **Keyboard first**: shortcuts everywhere (press **?**), and Undo (Ctrl+Z) after deleting a task, note or link.
 - Runs in the tray and can start with Windows.
@@ -147,8 +147,9 @@ server of its own. It goes online for three things:
 
 **AI access** is off until you turn it on in Settings › AI access. MilestoneSpace still sends nothing itself, but
 what a connected AI app reads goes to the company behind that AI: project names, descriptions, categories and deadlines,
-milestones, tasks, and Inbox ideas. Your Network (names, emails, phone numbers), who is on a task, notes, links, project details and
-folders are never given to it. A client's name that you typed into a project, milestone, task or idea is part of that text, so
+milestones and tasks, plus Inbox ideas, project notes and project links if their switches are on (notes and links start off).
+Your Network (names, emails, phone numbers), who is on a task, notes about people, project details and folders are never
+given to it. A client's name that you typed into a project, milestone, task, idea, note or link is part of that text, so
 the AI app will see it.
 
 ## Tech stack

@@ -33,6 +33,7 @@
   } from "$lib/db";
   import { daysUntil, todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
+  import { useEditing } from "$lib/editing.svelte";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
@@ -137,6 +138,7 @@
 
   // ----- Edit (also moves a task into a project) -----
   let editingId = $state<number | null>(null);
+  useEditing(() => (editingId !== null ? { table: "tasks", id: editingId } : null));
   let draft = $state<TaskInput>(emptyTask(null));
 
   function openEdit(t: Task) {

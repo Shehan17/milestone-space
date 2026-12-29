@@ -1,4 +1,5 @@
 mod ai;
+mod connect;
 mod data;
 #[cfg(windows)]
 mod focus_win;
@@ -432,6 +433,8 @@ pub fn run() {
             open_main,
             ai::ai_respond,
             ai::ai_helper_path,
+            connect::ai_connectable,
+            connect::ai_connect,
             data::app_paths,
             data::new_backup_path,
             data::safety_backup_path,
