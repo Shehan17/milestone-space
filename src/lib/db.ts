@@ -1100,7 +1100,7 @@ export async function getNotes(owner: NoteOwner): Promise<Note[]> {
 }
 
 function noteValues(input: NoteInput) {
-  return [input.title.trim(), input.content.replace(/s+$/, ""), input.color];
+  return [input.title.trim(), input.content.replace(/\s+$/, ""), input.color];
 }
 
 /** Adds a note in front of the others, like Keep. Returns its id. */
