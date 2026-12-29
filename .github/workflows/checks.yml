@@ -27,6 +27,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run test:ai
       - run: npm run build
 
   rust:
@@ -47,6 +48,8 @@ jobs:
         with:
           workspaces: src-tauri
       - run: cargo check --locked
+        working-directory: src-tauri
+      - run: cargo test --lib --locked
         working-directory: src-tauri
 
   website:

@@ -12,7 +12,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - `npm run build` — frontend production build; catches Tailwind `@apply` / routing problems.
 - `cargo check` in `src-tauri/` — Rust side (only needed after Rust/Cargo/tauri.conf changes).
 - `npm run test:ai` — runs the AI tools and their Undo through the real `ai.ts` / `db.ts` on a database in memory
-  (`scripts/test-ai/`).
+  (`scripts/test-ai/`). Pull requests and releases run it, and `cargo test --lib`.
 - `npm run seed:dev` — adds sample people (Network)/projects/tasks to `tracker-dev.db` only
   (`-- --reset` empties it first). Dates are relative to today. Data is in `scripts/seed-dev.mjs`.
 - **Do not run `npm run tauri dev`** — the user runs the app themselves.

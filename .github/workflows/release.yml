@@ -56,10 +56,15 @@ jobs:
 
       - run: npm ci
       - run: npm run check
+      - run: npm run test:ai
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      # Tauri embeds the frontend at compile time, so the tests need it built.
+      - run: npm run build
+      - run: cargo test --lib --locked
+        working-directory: src-tauri
 
       # tauriScript makes it build with the pinned @tauri-apps/cli from package.json: windows/installer.nsi
       # is a copy of that version's template, and a newer bundler may not build it.
