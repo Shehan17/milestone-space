@@ -129,7 +129,7 @@ backups and more.
 - **Backups**: automatic backups to a folder you choose, manual backup and restore.
 - **AI access** (from 0.4, optional): let ChatGPT, Claude or another MCP app on your computer list, add and edit your
   projects, milestones and tasks, and sort your Inbox. A switch for each thing it may see, change or delete; notes, links
-  and deleting are off until you turn them on. Recent AI changes are listed in Settings with Undo.
+  and deleting are off until you turn them on. Recent AI changes are listed in Settings, with Undo until you quit.
 - **Themes**: 5 color themes plus an accent color.
 - **Keyboard first**: shortcuts everywhere (press **?**), and Undo (Ctrl+Z) after deleting a task, note or link.
 - Runs in the tray and can start with Windows.

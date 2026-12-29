@@ -273,7 +273,7 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   checked anyway. Deletes take one item, and the AI must give its exact name; `delete_project` makes a backup first (or
   reuses one from the last hour if nothing in the project changed since) and its Undo puts back a full copy (`copyProject()` / `restoreProject()`).
   Ready-made prompts (`PROMPTS`, mcp.rs) are fixed text. Every change goes through `recordAiChange()`
-  (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 50, until the app closes) with Undo,
+  (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 200, kept in `localStorage`; Restore and Delete all data clear it) with Undo until the app closes,
   refused once a touched row's `updated_at` changed (a task's milestone is only `alongside`: it doesn't block); a burst shares one toast with Review.
   Inbox ideas, project notes and links are only in the results of their own tools. Never in any result or error: people,
   notes about people, project details, folders (a link to a folder shows without its path, in its title too; links from an AI must be http(s),

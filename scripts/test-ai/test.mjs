@@ -18,9 +18,16 @@ const nothing = new Proxy(function () {}, {
   apply: () => nothing,
 });
 globalThis.document = nothing;
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const stored = new Map([
+  ["milestonespace.aiChanges", JSON.stringify([{ at: "2026-01-01T00:00:00.000Z", message: "From last time", undone: false }, { bad: 1 }, null])],
+]);
+globalThis.localStorage = {
+  getItem: (key) => stored.get(key) ?? null,
+  setItem: (key, value) => stored.set(key, value),
+  removeItem: (key) => stored.delete(key),
+};
 
-let vite, raw, state, db, activity, startEditing;
+let vite, raw, state, db, activity, backup, startEditing;
 
 before(async () => {
   vite = await createServer({
@@ -43,6 +50,7 @@ before(async () => {
   ({ state } = await vite.ssrLoadModule(file("tauri.mjs")));
   db = await vite.ssrLoadModule("/src/lib/db.ts");
   activity = await vite.ssrLoadModule("/src/lib/aiActivity.svelte.ts");
+  backup = await vite.ssrLoadModule("/src/lib/backup.svelte.ts");
   ({ startEditing } = await vite.ssrLoadModule("/src/lib/editing.svelte.ts"));
   const { answerAiRequests } = await vite.ssrLoadModule("/src/lib/ai.ts");
   await db.initDb();
@@ -84,6 +92,28 @@ function assertDoneLongAgo(id) {
   const { is_done, completed_at } = row("milestones", id);
   assert.deepEqual({ is_done, completed_at }, { is_done: 1, completed_at: LONG_AGO });
 }
+
+test("changes from before a restart are listed, without Undo", async () => {
+  const list = activity.aiChanges();
+  assert.deepEqual(list.map((c) => [c.message, c.canUndo]), [["From last time", false]]);
+  await undo(list[0]);
+  assert.equal(wasUndone(list[0]), false);
+});
+
+test("the list keeps the last 200 changes, all with Undo", async () => {
+  const saved = () => JSON.parse(stored.get("milestonespace.aiChanges"));
+  const first = await newTask({ title: "First" });
+  for (let i = 1; i < 200; i++) await newTask();
+  const oldest = activity.aiChanges().at(-1);
+  assert.equal(activity.aiChanges().length, 200);
+  assert.match(oldest.message, /First/);
+  await undo(oldest);
+  assert.equal(raw.prepare("SELECT 1 FROM tasks WHERE id = ?").get(first), undefined);
+  assert.equal(saved().length, 200);
+  assert.equal(saved().at(-1).undone, true);
+  await newTask();
+  assert.equal(activity.aiChanges().length, 200);
+});
 
 test("undoing a task added to a done milestone without tasks makes it done again", async () => {
   const project_id = await newProject();
@@ -308,6 +338,13 @@ test("list_notes stays small, and long notes come in parts", async () => {
   const person = await db.addClient({ name: "Pat", role: "team", email: "", phone: "" });
   const theirs = await db.addNote({ type: "client", id: person }, { title: "Secret", content: "x", color: null });
   assert.doesNotMatch((await ask("list_notes", { note_id: theirs })).error, /Secret/);
+});
+
+test("deleting all data empties the list too", async () => {
+  await newTask();
+  await backup.deleteEverything();
+  assert.equal(activity.aiChanges().length, 0);
+  assert.equal(stored.has("milestonespace.aiChanges"), false);
 });
 
 test("a request nobody waits for any more is skipped", async () => {

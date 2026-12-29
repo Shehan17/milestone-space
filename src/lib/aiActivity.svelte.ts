@@ -1,5 +1,6 @@
 /**
- * What AI apps changed (ai.ts), newest first, for Settings › AI access › Recent AI changes. Kept until the app closes.
+ * What AI apps changed (ai.ts), newest first, for Settings › AI access › Recent AI changes. The list is kept in
+ * localStorage; Undo works until the app closes, since only this session has what it needs.
  *
  * Undo puts old values back, so a late one could overwrite the user's own edits. Each change therefore remembers the
  * updated_at of the rows it touched, and is only undone while they still have it.
@@ -15,6 +16,8 @@ export interface AiChange {
   at: Date;
   message: string;
   undone: boolean;
+  /** Made since the app started. */
+  canUndo: boolean;
 }
 
 interface NewChange {
@@ -35,14 +38,53 @@ interface NewChange {
 
 type Entry = AiChange & Required<Pick<NewChange, "rows" | "alongside" | "before" | "undo">> & Pick<NewChange, "blocked"> & { after: RowStamps };
 
-const MAX_CHANGES = 50;
+const MAX_CHANGES = 200;
 let entries = $state.raw<Entry[]>([]);
 let nextId = 1;
+
+const HISTORY_KEY = "milestonespace.aiChanges";
+type Saved = { at: string; message: string; undone: boolean };
+
+/** The changes from before the app was last closed. */
+let earlier = $state.raw<AiChange[]>(readHistory());
+
+function readHistory(): AiChange[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
+    if (!Array.isArray(saved)) return [];
+    return (saved as Partial<Saved>[])
+      .filter((c) => typeof c?.message === "string" && !Number.isNaN(Date.parse(c.at ?? "")))
+      .slice(0, MAX_CHANGES)
+      .map((c) => ({ id: nextId++, at: new Date(c.at!), message: c.message!, undone: c.undone === true, canUndo: false }));
+  } catch {
+    return [];
+  }
+}
+
+function saveHistory() {
+  const saved: Saved[] = aiChanges().map(({ at, message, undone }) => ({ at: at.toISOString(), message, undone }));
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(saved));
+  } catch {
+    // Not remembered: the list is still there until the app closes.
+  }
+}
+
+/** For when all data is replaced or deleted: the list names things that were in it. */
+export function clearAiHistory() {
+  entries = [];
+  earlier = [];
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
 
 /** The toast of the latest burst: a change made while it still shows joins it. */
 let burst = { toastId: 0, count: 0 };
 
-export const aiChanges = (): readonly AiChange[] => entries;
+export const aiChanges = (): readonly AiChange[] => [...entries, ...earlier].slice(0, MAX_CHANGES);
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -56,8 +98,9 @@ export function inTurn<T>(run: () => Promise<T>): Promise<T> {
 /** After a change by an AI app: reloads the open page, lists it, and shows a toast. */
 export async function recordAiChange({ message, rows, alongside = [], before = {}, undo, blocked }: NewChange) {
   const after = await rowStamps([...rows, ...alongside]);
-  const entry: Entry = { id: nextId++, at: new Date(), message, undone: false, rows, alongside, before, after, undo, blocked };
+  const entry: Entry = { id: nextId++, at: new Date(), message, undone: false, canUndo: true, rows, alongside, before, after, undo, blocked };
   entries = [entry, ...entries].slice(0, MAX_CHANGES);
+  saveHistory();
   await reload(rows);
 
   if (toasts.some((t) => t.id === burst.toastId)) {
@@ -99,6 +142,7 @@ export function undoAiChange(id: number): Promise<void> {
       }
       return { ...e, after };
     });
+    saveHistory();
     await reload(entry.rows);
   });
 }

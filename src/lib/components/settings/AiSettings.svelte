@@ -1,6 +1,6 @@
 <!--
   Settings → AI access: the main switch, how to connect an AI app, a table of what AI apps may see, change and delete
-  through the MCP helper (src-tauri/src/mcp.rs), and what they changed since the app started.
+  through the MCP helper (src-tauri/src/mcp.rs), and what they changed lately.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -287,14 +287,14 @@
     <SettingsCard
       title="Recent AI changes"
       icon="rotate-ccw"
-      description="Undo works until you quit."
+      description="The last 200. Undo works until you quit."
       actions={changes.length > FEW ? more : undefined}
     >
       {#each showAll ? changes : changes.slice(0, FEW) as change (change.id)}
         <SettingRow label={change.message} description={formatDateTime(change.at)} keywords="undo history activity log">
           {#if change.undone}
             <span class="text-xs text-muted">Undone</span>
-          {:else}
+          {:else if change.canUndo}
             <button
               type="button"
               class="btn btn-secondary btn-sm"
