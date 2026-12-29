@@ -246,6 +246,31 @@ async function deleteWithUndo(table: UndoableTable, id: number): Promise<Undo> {
   };
 }
 
+/** A row an AI app changed, see aiActivity.svelte.ts. */
+export interface RowRef {
+  table: "projects" | "milestones" | "tasks" | "inbox_items";
+  id: number;
+}
+
+/** Each row's updated_at, by "table:id"; null when there is no such row. */
+export type RowStamps = Record<string, string | null>;
+
+/** The rows' updated_at: triggers change it on every edit (v25), so the same value means nobody touched the row. */
+export async function rowStamps(rows: RowRef[]): Promise<RowStamps> {
+  const db = await getDb();
+  const stamps: RowStamps = {};
+  for (const table of new Set(rows.map((r) => r.table))) {
+    const ids = rows.filter((r) => r.table === table).map((r) => r.id);
+    for (const id of ids) stamps[`${table}:${id}`] = null;
+    const found = await db.select<{ id: number; updated_at: string }[]>(
+      `SELECT id, updated_at FROM ${table} WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(", ")})`,
+      ids
+    );
+    for (const row of found) stamps[`${table}:${row.id}`] = row.updated_at;
+  }
+  return stamps;
+}
+
 /** Inserts a row read with SELECT * back as it was (same id and columns). */
 async function insertRow(table: string, row: Record<string, unknown>): Promise<void> {
   const db = await getDb();
@@ -537,6 +562,25 @@ export async function updateProject(id: number, input: ProjectInput): Promise<vo
      WHERE id = $9`,
     [...projectValues(input), id]
   );
+}
+
+/** Whether anything is in the project: tasks (stashed too), milestones, notes, links or details. */
+export async function projectHasContent(id: number): Promise<boolean> {
+  const db = await getDb();
+  const [{ found }] = await db.select<{ found: number }[]>(
+    `SELECT EXISTS (SELECT 1 FROM tasks WHERE project_id = $1) OR EXISTS (SELECT 1 FROM milestones WHERE project_id = $1)
+       OR EXISTS (SELECT 1 FROM notes WHERE project_id = $1) OR EXISTS (SELECT 1 FROM project_links WHERE project_id = $1)
+       OR EXISTS (SELECT 1 FROM project_details WHERE project_id = $1) AS found`,
+    [id]
+  );
+  return found === 1;
+}
+
+/** Whether the milestone has tasks (stashed ones too). */
+export async function milestoneHasTasks(id: number): Promise<boolean> {
+  const db = await getDb();
+  const [{ found }] = await db.select<{ found: number }[]>("SELECT EXISTS (SELECT 1 FROM tasks WHERE milestone_id = $1) AS found", [id]);
+  return found === 1;
 }
 
 /** Pins a project to the Today page (pinned_at = now) or unpins it (NULL). */

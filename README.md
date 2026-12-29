@@ -13,10 +13,10 @@ Offline, private, and made for freelancers who juggle client work, side projects
 
 ## Why MilestoneSpace
 
-**It works completely offline.** There is no account, no server, no subscription and no sync. Everything
+**It works offline.** There is no account, no server, no subscription and no sync. Everything
 lives in one SQLite file on your own computer, so the app opens instantly, works on a train or during a
-power-cut-and-hotspot afternoon, and your clients' details never leave your machine. Automatic backups
-(and a one-click restore) keep that file safe.
+power-cut-and-hotspot afternoon, and your data stays on your machine unless you choose to connect an AI app
+(off by default, see [Privacy](#privacy)). Automatic backups (and a one-click restore) keep that file safe.
 
 **It's built for freelancers.** A typical week mixes a couple of client jobs, a finished project waiting
 for a testimonial, your own app, a side game and a university module. MilestoneSpace keeps all of them
@@ -127,9 +127,29 @@ backups and more.
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.
 - **Backups**: automatic backups to a folder you choose, manual backup and restore.
+- **AI access** (from 0.4, optional): let Claude Code or another MCP app on your computer list, add and edit your
+  projects, milestones and tasks, and sort your Inbox. Off, read only, or read and write. Recent AI changes are listed in
+  Settings with Undo, and it can't delete anything.
 - **Themes**: 5 color themes plus an accent color.
 - **Keyboard first**: shortcuts everywhere (press **?**), and Undo (Ctrl+Z) after deleting a task, note or link.
 - Runs in the tray and can start with Windows.
+
+## Privacy
+
+Your projects, tasks, clients and notes are stored only on your computer. The app has no account, no analytics and no
+server of its own. It goes online for three things:
+
+- **Update check**: once a day it asks GitHub for the latest version. Nothing about you or your data is sent, and you
+  can turn it off in Settings › About.
+- **Feedback**: only when you press Send. Your message, the app version, the error text if you're reporting an
+  error, and your email if you add it go to the developer through Web3Forms.
+- **Links you open** go to your browser.
+
+**AI access** is off until you turn it on in Settings › AI access. MilestoneSpace still sends nothing itself, but
+what a connected AI app reads goes to the company behind that AI: project names, descriptions, categories and deadlines,
+milestones, tasks, and Inbox ideas. Your Network (names, emails, phone numbers), who is on a task, notes, links, project details and
+folders are never given to it. A client's name that you typed into a project, milestone, task or idea is part of that text, so
+the AI app will see it.
 
 ## Tech stack
 

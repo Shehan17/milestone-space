@@ -259,10 +259,14 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 - AI access (Settings › AI access, `ai_access` off / read / write, off by default): AI apps start `MilestoneSpace.exe mcp`
   (`src-tauri/src/mcp.rs`, official `rmcp` SDK, stdio, no window), which passes each tool call to the running app over a
   named pipe only this Windows user can open. `ai.rs` checks the setting and sends `ai-request` to the main window, where
-  `src/lib/ai.ts` runs it through `db.ts` and shows a toast with Undo. The helper never opens the database. Tools:
-  `list_projects`, `list_tasks`, `add_task`, `update_task`, `complete_task`, `add_inbox_idea`,
-  `create_milestone`, `update_milestone`, `create_project`; a new one goes in both `TOOLS` + `input_schema` (mcp.rs) and
-  `TOOLS` (ai.ts). Results never include people, notes, links or folders (`create_project` takes a client's name and only
+  `src/lib/ai.ts` runs it through `db.ts` (a request older than its 20 s timeout is skipped, so a retry can't double it). The helper never opens the database. Tools:
+  `list_projects`, `list_tasks`, `list_categories`, `list_inbox`, `add_task`, `add_tasks`, `update_task`, `complete_task`,
+  `add_inbox_idea`, `inbox_to_task`, `create_milestone`, `update_milestone`, `complete_milestone`, `create_project`,
+  `update_project`; a new one goes in both `TOOLS` + `input_schema` (mcp.rs) and `TOOLS` (ai.ts); a test compares them.
+  Ready-made prompts (`PROMPTS`, mcp.rs) are fixed text. Every change goes through `recordAiChange()`
+  (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 50, until the app closes) with Undo,
+  refused once a touched row's `updated_at` changed (a task's milestone is only `alongside`: it doesn't block); a burst shares one toast with Review.
+  Results include Inbox ideas (say so wherever privacy is described) but never people, notes, links or folders (`create_project` takes a client's name and only
   says whether it matched), and there are no delete tools. Edit tools change only the given fields; emptying one takes
   `clear`, never null. The dev build has its own pipe and server name (`milestonespace-dev`); while an AI app is
   connected to it, its exe is locked and Rust can't rebuild. `cargo test --lib` covers the access levels and the pipe.

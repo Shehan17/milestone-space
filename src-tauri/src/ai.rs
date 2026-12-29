@@ -10,7 +10,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Mutex,
     },
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::oneshot;
@@ -64,7 +64,9 @@ pub async fn handle(app: &AppHandle, request: Request) -> Reply {
     let (sender, answer) = oneshot::channel();
     requests.waiting.lock().unwrap().insert(id, sender);
 
-    let payload = serde_json::json!({ "id": id, "tool": request.tool, "args": request.args });
+    // The main window skips it after this: by then the AI has been told there was no answer, and may try again.
+    let expires_at = (SystemTime::now() + ANSWER_TIMEOUT).duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+    let payload = serde_json::json!({ "id": id, "tool": request.tool, "args": request.args, "expires_at": expires_at });
     let sent = app.emit_to("main", REQUEST_EVENT, payload);
     let reply = match sent {
         Ok(()) => tokio::time::timeout(ANSWER_TIMEOUT, answer).await.ok().and_then(Result::ok),
@@ -103,8 +105,14 @@ mod tests {
     fn access_levels() {
         assert!(refusal("off", "list_tasks").is_some());
         assert!(refusal("something else", "list_tasks").is_some());
-        assert!(refusal("read", "list_tasks").is_none());
-        for tool in ["add_task", "update_task", "complete_task", "add_inbox_idea", "create_milestone", "update_milestone", "create_project"] {
+        for tool in ["list_projects", "list_tasks", "list_categories", "list_inbox"] {
+            assert!(refusal("off", tool).is_some(), "{tool}");
+            assert!(refusal("read", tool).is_none(), "{tool}");
+        }
+        for tool in [
+            "add_task", "add_tasks", "update_task", "complete_task", "add_inbox_idea", "inbox_to_task", "create_milestone",
+            "update_milestone", "complete_milestone", "create_project", "update_project",
+        ] {
             assert!(refusal("read", tool).is_some(), "{tool}");
             assert!(refusal("write", tool).is_none(), "{tool}");
         }
