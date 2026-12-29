@@ -107,6 +107,12 @@ it in the app. It stays on the desktop, even through Win+D.
 
 ![The Today widget on the Windows desktop](docs/screenshots/widget-desktop.jpg)
 
+### AI access
+Off until you turn it on. Then an AI app that supports MCP can plan projects, add tasks and sort your Inbox, with a
+switch for each thing it may see, change or delete.
+
+![AI access permissions](docs/screenshots/ai-access.png)
+
 ### Settings
 Six color themes (Aurora, Midnight, Deep Ocean, Dusk, Daylight, Sand) and an accent color, text size and spacing,
 date and time formats, reminders and quiet hours, the default project category, the quick capture shortcut,

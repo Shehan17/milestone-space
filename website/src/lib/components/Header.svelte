@@ -15,7 +15,7 @@
       {site.name}
     </a>
 
-    <nav aria-label="Main" class="ml-auto hidden items-center gap-1 sm:flex">
+    <nav aria-label="Main" class="ml-auto hidden items-center gap-1 md:flex">
       {#each nav as item (item.href)}
         <a
           href={href(item.href)}
@@ -26,9 +26,11 @@
       {/each}
     </nav>
 
-    <a href={site.repo} class="btn btn-secondary ml-auto px-3 sm:ml-0" aria-label="{site.name} on GitHub">
-      <Icon name="github" size={18} />
-      <span class="hidden md:inline">GitHub</span>
-    </a>
+    <div class="ml-auto flex gap-2 md:ml-0">
+      <a href={site.repo} class="btn btn-secondary px-3" aria-label="{site.name} on GitHub">
+        <Icon name="github" size={18} />
+      </a>
+      <a href={href("#download")} class="btn btn-primary max-sm:hidden">Download</a>
+    </div>
   </div>
 </header>

@@ -75,7 +75,7 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-medium transition-colors duration-150;
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-4 whitespace-nowrap py-2.5 text-sm font-medium transition-colors duration-150;
   }
   .btn-primary {
     @apply bg-accent text-on-accent hover:bg-accent-hover;
@@ -91,12 +91,38 @@
     @apply rounded-card border border-line bg-surface;
   }
 
-  .eyebrow {
-    @apply text-xs font-semibold tracking-wider text-accent-text uppercase;
+  .section-title {
+    @apply text-3xl font-semibold tracking-tight text-balance text-strong sm:text-5xl;
   }
 
-  .section-title {
-    @apply text-3xl font-semibold tracking-tight text-strong sm:text-4xl;
+  /* The heading of a large block inside a section. */
+  .block-title {
+    @apply text-2xl font-semibold tracking-tight text-balance text-strong sm:text-3xl;
+  }
+
+  /* A soft accent light from the top: the hero, the download section and behind quick capture. */
+  .glow {
+    background-image: radial-gradient(
+      ellipse 70% 50% at 50% 0%,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      transparent
+    );
+  }
+
+  /* Blocks slide up a little as they scroll into view. Always readable, and still without support. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+    }
+  }
+  @keyframes reveal {
+    from {
+      transform: translateY(2rem);
+    }
   }
 
   .link {

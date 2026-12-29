@@ -3,10 +3,12 @@
 
 export const site = {
   name: "MilestoneSpace",
-  tagline: "A personal desktop workspace for projects, milestones, tasks and deadlines.",
+  tagline: "The project manager that's just for you.",
   description:
-    "Offline, private project tracking for freelancers who juggle client work, side projects and study. " +
-    "Plan your day, track milestones and capture ideas from anywhere. For Windows.",
+    "A free, open source project management app for freelancers, students and solo makers. " +
+    "Projects, Kanban boards, milestones and a plan for today. Works offline, no account. For Windows.",
+  url: "https://shehan17.github.io/milestone-space/",
+  video: { id: "PBXLgqCujdg", title: "Your Sticky Notes Are Not a System. Try This Free App" },
   repo: "https://github.com/Shehan17/milestone-space",
   // Installers are published as GitHub Releases. The download buttons look up the latest
   // release's setup .exe in `releasesApi` (release.svelte.ts), which also gives the download
@@ -24,6 +26,7 @@ export const site = {
 // `href` starting with "#" is a section on the home page.
 export const nav: { label: string; href: string }[] = [
   { label: "Features", href: "#features" },
-  { label: "Tour", href: "#tour" },
-  { label: "Download", href: "#download" },
+  { label: "What's different", href: "#different" },
+  { label: "Look inside", href: "#tour" },
+  { label: "Questions", href: "#questions" },
 ];
