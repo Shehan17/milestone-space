@@ -7,7 +7,7 @@
  */
 import type { AccentId, Density, FontSize, Settings } from "./settings.svelte";
 
-export type ThemeId = "aurora" | "midnight" | "ocean" | "light" | "sand" | "dusk" | "dawn";
+export type ThemeId = "aurora" | "midnight" | "ocean" | "dusk" | "light" | "sand";
 
 export interface Theme {
   id: ThemeId;
@@ -43,6 +43,14 @@ export const THEMES: Theme[] = [
     preview: { bg: "#141b26", card: "#1a2330", border: "#2a3546", text: "#e6ebf1", muted: "#909eb2", accent: "#2a74a3" },
   },
   {
+    id: "dusk",
+    name: "Dusk",
+    mode: "dark",
+    description: "Soft mauve charcoal and navy with a golden accent.",
+    preview: { bg: "#2f2d30", card: "#363437", border: "#454345", text: "#ede9de", muted: "#bfb7ae", accent: "#e7c271", sidebar: "#292b38" },
+    brightAccentText: true,
+  },
+  {
     id: "light",
     name: "Daylight",
     mode: "light",
@@ -55,21 +63,6 @@ export const THEMES: Theme[] = [
     mode: "light",
     description: "Warm paper tones with a teal accent.",
     preview: { bg: "#e6dfd3", card: "#efe9df", border: "#d0c6b7", text: "#24201b", muted: "#5d554b", accent: "#1a655e" },
-  },
-  {
-    id: "dusk",
-    name: "Dusk",
-    mode: "dark",
-    description: "Warm charcoal and navy with an amber accent.",
-    preview: { bg: "#2d2e2d", card: "#343533", border: "#434441", text: "#ece9dc", muted: "#b4b0a4", accent: "#e6bf7a", sidebar: "#282c34" },
-    brightAccentText: true,
-  },
-  {
-    id: "dawn",
-    name: "Dawn",
-    mode: "light",
-    description: "Cream and beige with an ochre accent.",
-    preview: { bg: "#fcfaf6", card: "#f0eee6", border: "#ddd7c8", text: "#3f3a2f", muted: "#7e7560", accent: "#b7791f", sidebar: "#e9e4d6" },
   },
 ];
 
@@ -162,7 +155,7 @@ export function applyAppearance(s: Pick<Settings, "accent" | "density" | "font_s
     if (accent) root.setProperty(name, shades[i]!);
     else root.removeProperty(name);
   });
-  // Every picked button color is made for white text; a theme's own accent may have dark text (Dusk, Dawn).
+  // Every picked button color is made for white text; a theme's own accent may have dark text (Dusk).
   if (accent) root.setProperty("--on-accent", "#ffffff");
   else root.removeProperty("--on-accent");
   root.setProperty("--spacing", SPACING[s.density] ?? SPACING.compact);

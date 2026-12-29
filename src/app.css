@@ -123,28 +123,28 @@
   --success: #34d399;
 }
 
-/* Dusk: warm charcoal with a navy sidebar and an amber accent (buttons have navy text, as the amber is light). */
+/* Dusk: charcoal with a hint of mauve, an indigo-navy sidebar and a golden amber accent (buttons have navy text, as the amber is light). */
 :root[data-theme="dusk"] {
-  --chrome: #242524;
-  --canvas: #2d2e2d;
-  --sidebar: #282c34;
-  --surface: #343533;
-  --raised: #363735;
-  --field: #2a2b2a;
-  --hover: #414240;
-  --selected: #484946;
-  --track: #484946;
-  --line: #434441;
-  --line-strong: #565753;
-  --strong: #ece9dc;
-  --fg: #dbd8cb;
-  --muted: #c6c2b5;
-  --faint: #bcb8ac;
-  --accent: #e6bf7a;
-  --accent-hover: #edcb8e;
-  --accent-text: #e6bf7a;
-  --accent-text-strong: #f2d5a0;
-  --on-accent: #282c34;
+  --chrome: #252427;
+  --canvas: #2f2d30;
+  --sidebar: #292b38;
+  --surface: #363437;
+  --raised: #383639;
+  --field: #2b2a2d;
+  --hover: #434144;
+  --selected: #49484b;
+  --track: #49484b;
+  --line: #454345;
+  --line-strong: #585659;
+  --strong: #ede9de;
+  --fg: #dcd8cd;
+  --muted: #c8c1b7;
+  --faint: #bfb7ae;
+  --accent: #e7c271;
+  --accent-hover: #eece86;
+  --accent-text: #e7c271;
+  --accent-text-strong: #f2d79d;
+  --on-accent: #2a2b38;
   --danger: #ffa39b;
   --warning: #ffa566;
   --success: #4fdba6;
@@ -157,8 +157,7 @@
  * an edge on project dots and a two-layer card shadow.
  */
 :root[data-theme="light"],
-:root[data-theme="sand"],
-:root[data-theme="dawn"] {
+:root[data-theme="sand"] {
   color-scheme: light;
   --scrim: rgb(24 24 32 / 0.35);
   --overlay-shadow: 0 16px 40px -12px rgb(30 30 40 / 0.28), 0 2px 8px rgb(30 30 40 / 0.1);
@@ -222,38 +221,6 @@
   --danger-solid: #b83535;
   --warning: #923c0c;
   --success: #1c614b;
-}
-
-/*
- * Dawn: a cream page beside a beige sidebar, with an ochre accent (the light half of Dusk). Buttons have dark text, as
- * white doesn't pass AA on the ochre. Warning is a burnt orange and danger a crimson, to stay apart from the accent.
- */
-:root[data-theme="dawn"] {
-  --chrome: #dfd8c7;
-  --canvas: #fcfaf6;
-  --sidebar: #e9e4d6;
-  --surface: #f0eee6;
-  --raised: #f6f4ed;
-  /* The lightness of --surface (OKLCH), for project cards tinted to it (.project-card). */
-  --project-card-l: 0.9485;
-  --field: #fcfaf6;
-  --hover: #e2dccd;
-  --selected: #d9d1be;
-  --line: #ddd7c8;
-  --line-strong: #c6beab;
-  --strong: #2b271f;
-  --fg: #3a352b;
-  --muted: #514a3b;
-  --faint: #5b5444;
-  --accent: #b7791f;
-  --accent-hover: #c4862b;
-  --accent-text: #74480a;
-  --accent-text-strong: #653e08;
-  --on-accent: #211b10;
-  --danger: #a12038;
-  --danger-solid: #b3263f;
-  --warning: #93350a;
-  --success: #1c5b46;
 }
 
 @theme inline {
@@ -567,8 +534,7 @@
      * faint. Text keeps AA on every project color (at least 5.2:1). A grey project color stays grey (min(c, …)).
      */
     :root[data-theme="light"] &,
-    :root[data-theme="sand"] &,
-    :root[data-theme="dawn"] & {
+    :root[data-theme="sand"] & {
       background-color: oklch(from var(--tint) var(--project-card-l) min(c, 0.0075) h);
     }
   }

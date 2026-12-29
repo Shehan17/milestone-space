@@ -338,9 +338,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `chrome canvas sidebar surface raised field hover selected` (chrome: the window frame and wells), `track` (progress
   bars and rings), lines `line line-strong`, text
   `strong fg muted faint`, `accent accent-hover accent-text accent-text-strong on-accent` (text on accent
-  buttons: dark in Dusk and Dawn, so never `text-white` there),
+  buttons: dark in Dusk, so never `text-white` there),
   `danger danger-solid warning success`. Use only these (`bg-surface`, `text-faint`, `border-line`...),
-  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 7 themes or the accent
+  never Tailwind palette colors (`zinc-*`, `red-*`...), which don't follow the 6 themes or the accent
   picker (`theme.ts`). Every text token passes WCAG AA on every surface, chrome included (the light themes'
   accent picker shades too); keep it that way. The light themes give thin marks more weight through `--track`,
   `--toggle-border` (the done toggle's ring) and `--dot-ring` (`ProjectDot`'s edge); in dark themes those equal the

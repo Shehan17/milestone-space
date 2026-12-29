@@ -68,7 +68,7 @@
 {/snippet}
 
 <SettingsCard title="Theme" icon="palette">
-  <SettingBlock label="Theme" keywords="dark light mode color colour aurora midnight ocean daylight sand dusk dawn">
+  <SettingBlock label="Theme" keywords="dark light mode color colour aurora midnight ocean dusk daylight sand">
     <div class="grid grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] gap-3 p-5">
       {#each THEMES as t (t.id)}
         {@const selected = theme === t.id}
