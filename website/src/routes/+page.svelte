@@ -1,6 +1,6 @@
 <script lang="ts">
   import { appIcon } from "$lib/assets";
-  import { basics, closeUps, comparison, dataFacts, facts } from "$lib/content";
+  import { basics, closeUps, comparison, dataFacts, facts, sizes } from "$lib/content";
   import { onMount } from "svelte";
   import { formatDownloads, formatSize, loadLatestRelease, release } from "$lib/release.svelte";
   import { site } from "$lib/site";
@@ -52,8 +52,8 @@
     </h1>
     <div class="lg:col-span-5">
       <p class="text-lg text-muted sm:text-xl">
-        Projects, tasks and deadlines in one Windows app, made for freelancers, students and solo makers instead of
-        teams.
+        Projects, tasks and deadlines in one fast, lightweight Windows app, made for freelancers, students and solo
+        makers instead of teams.
       </p>
       <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <a href={release.url} class="btn btn-primary btn-lg" data-goatcounter-click="download-top">
@@ -131,6 +131,24 @@
       </div>
     </article>
 
+    <article class="card reveal grid items-center gap-8 p-6 sm:p-10 lg:col-span-2 lg:grid-cols-5 lg:gap-12">
+      <div class="lg:col-span-2">
+        <h3 class="block-title">Fast and light</h3>
+        <p class="mt-3 text-muted">
+          It uses the web engine Windows already has instead of packing a whole browser, and reads your work straight
+          from your disk.
+        </p>
+      </div>
+      <dl class="grid grid-cols-2 gap-6 lg:col-span-3">
+        {#each sizes as size (size.label)}
+          <div class="flex flex-col-reverse justify-end">
+            <dt class="mt-1 text-muted">{size.label}</dt>
+            <dd class="text-5xl font-semibold tracking-tight text-accent-text sm:text-6xl">{size.value}</dd>
+          </div>
+        {/each}
+      </dl>
+    </article>
+
     <article class="card glow reveal flex flex-col overflow-hidden">
       <div class="p-6 sm:p-10">
         <h3 class="block-title">Catch an idea without leaving your work</h3>
@@ -195,7 +213,7 @@
     <article class="card reveal grid gap-8 p-6 sm:p-10 lg:col-span-2 lg:grid-cols-5 lg:gap-12">
       <div class="lg:col-span-2">
         <h3 class="block-title">Your work stays on your PC</h3>
-        <p class="mt-3 text-muted">No sign-up and no cloud. It opens fast and works the same on a train with no signal.</p>
+        <p class="mt-3 text-muted">No sign-up and nothing uploaded. It works the same on a train with no signal.</p>
       </div>
       <div class="grid gap-6 sm:grid-cols-3 lg:col-span-3">
         {#each dataFacts as fact (fact.title)}
@@ -248,8 +266,8 @@
     <div class="lg:col-span-7">
       <h2 class="text-3xl font-semibold tracking-tight sm:text-5xl">Free, and open source</h2>
       <p class="mt-4 max-w-xl text-lg">
-        No paid plan and nothing locked. All the code is on GitHub, so you can check what it does, suggest a change or
-        build it yourself.
+        Every feature is free, with nothing locked. All the code is on GitHub, so you can check what it does, suggest a
+        change or build it yourself.
       </p>
     </div>
     <div class="flex flex-col gap-3 sm:flex-row lg:col-span-5 lg:justify-end">

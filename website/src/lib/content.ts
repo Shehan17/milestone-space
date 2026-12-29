@@ -3,7 +3,7 @@
 import type { IconName } from "./components/Icon.svelte";
 
 /** The short facts under the hero's buttons. */
-export const facts = ["Free", "Open source", "No account", "Works offline"];
+export const facts = ["Free", "Open source", "Fast and light", "No account", "Works offline"];
 
 export type Feature = { icon: IconName; title: string; text: string };
 
@@ -36,6 +36,12 @@ export const aiPermissions: { label: string; see: boolean | "always"; change: bo
   { label: "Inbox ideas", see: true, change: true, remove: false },
   { label: "Project notes", see: false, change: false, remove: false },
   { label: "Project links", see: false, change: false, remove: false },
+];
+
+/** The big figures in the "Fast and light" block. Check them against a new release's installer and install folder. */
+export const sizes: { value: string; label: string }[] = [
+  { value: "3 MB", label: "to download" },
+  { value: "9 MB", label: "once installed" },
 ];
 
 export const dataFacts: Feature[] = [
@@ -102,7 +108,7 @@ export const tour: TourStop[] = [
 export const comparison: { label: string; team: string | boolean; ours: string | boolean }[] = [
   { label: "Projects, boards and milestones", team: true, ours: true },
   { label: "Works without internet", team: "Often limited", ours: true },
-  { label: "Account needed", team: "Usually", ours: "Never" },
+  { label: "Account needed", team: "Usually", ours: "No" },
   { label: "Price", team: "Often per person, per month", ours: "Free" },
   { label: "Where your data lives", team: "Their servers", ours: "Your PC" },
   { label: "Sharing and live teamwork", team: true, ours: false },
@@ -114,8 +120,8 @@ export const questions: { question: string; answer: string }[] = [
   {
     question: "Is it really free?",
     answer:
-      "Yes. There is no paid plan, trial or ads. It's free software under the GNU GPL v3, so anyone can read, " +
-      "change and share the code.",
+      "Yes. You get every feature, with no trial and no ads. It's free software under the GNU GPL v3, so anyone can " +
+      "read, change and share the code.",
   },
   {
     question: "Why does Windows warn me when I install it?",

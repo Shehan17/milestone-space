@@ -5,8 +5,8 @@ export const site = {
   name: "MilestoneSpace",
   tagline: "The project manager that's just for you.",
   description:
-    "A free, open source project management app for freelancers, students and solo makers. " +
-    "Projects, Kanban boards, milestones and a plan for today. Works offline, no account. For Windows.",
+    "A fast, free and open source project management app for freelancers, students and solo makers. " +
+    "Projects, Kanban boards, milestones and a plan for today. A 3 MB download that works offline. For Windows.",
   url: "https://shehan17.github.io/milestone-space/",
   video: { id: "PBXLgqCujdg", title: "Your Sticky Notes Are Not a System. Try This Free App" },
   repo: "https://github.com/Shehan17/milestone-space",
