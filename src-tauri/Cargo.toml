@@ -1,6 +1,6 @@
 [package]
-name = "client-tracker"
-version = "0.3.0"
+name = "milestonespace"
+version = "0.4.0-beta.1"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -12,7 +12,7 @@ license = "GPL-3.0-or-later"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "client_tracker_lib"
+name = "milestonespace_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -30,11 +30,13 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-window-state = "2"
+rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1.55.0", features = ["net", "io-util", "io-std", "rt", "time", "sync"] }
 
 # Win32 calls for the Today widget (widget_win.rs), focusing quick capture (focus_win.rs) and both windows' edges (frame_win.rs).
 # The same version Tauri already uses.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Security_Authorization", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

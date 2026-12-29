@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { unseenAiChanges } from "$lib/aiActivity.svelte";
   import { inbox } from "$lib/inbox.svelte";
   import { openQuickAdd } from "$lib/quickadd.svelte";
   import { quickCaptureKeys, settings, updateSettings } from "$lib/settings.svelte";
@@ -9,8 +10,8 @@
   import { MISC_PAGE } from "$lib/types";
   import Icon, { type IconName } from "./Icon.svelte";
 
-  /** key: the letter after G that opens the page (see shortcuts.svelte.ts). */
-  type Link = { href: string; label: string; icon: IconName; key: string; badge?: number };
+  /** to: where the link goes, if not just to its page. key: the letter after G that opens the page (see shortcuts.svelte.ts). */
+  type Link = { href: string; label: string; icon: IconName; key: string; badge?: number | string; to?: string };
 
   let mainLinks: Link[] = $derived([
     { href: "/", label: "Today", icon: "sun", key: "T" },
@@ -20,11 +21,13 @@
     { href: "/tasks", label: "All tasks", icon: "tasks", key: "A" },
   ]);
 
-  const moreLinks: Link[] = [
+  /** Changes by AI apps the user hasn't looked at. */
+  let unseen = $derived(unseenAiChanges());
+  let moreLinks: Link[] = $derived([
     { href: "/network", label: "Network", icon: "clients", key: "N" },
     { href: "/categories", label: "Categories", icon: "layout-grid", key: "K" },
-    { href: "/settings", label: "Settings", icon: "settings", key: "S" },
-  ];
+    { href: "/settings", label: "Settings", icon: "settings", key: "S", ...(unseen > 0 && { badge: unseen > 99 ? "99+" : unseen, to: "/settings?section=ai#ai-changes" }) },
+  ]);
 
   let collapsed = $derived(isSidebarCollapsed());
 
@@ -44,7 +47,7 @@
 {#snippet navLink(link: Link)}
   {@const active = isActive(link.href)}
   <a
-    href={link.href}
+    href={link.to ?? link.href}
     data-tour={link.href}
     title={collapsed ? `${link.label} (G then ${link.key})` : `G then ${link.key}`}
     aria-current={active ? "page" : undefined}

@@ -21,9 +21,29 @@ pub struct Settings {
     pub show_widget: bool,
     /// The widget stays above other windows. Off: it sits on the desktop, behind them.
     pub widget_on_top: bool,
+    /// AI apps may use the app through the MCP helper (ai.rs).
+    pub ai_enabled: bool,
+    /// What they may do then, besides seeing projects, milestones and tasks: ids from ai::PERMISSIONS.
+    pub ai_permissions: Vec<String>,
     /// Every other setting, kept as the frontend sent it.
     #[serde(flatten)]
     pub other: Map<String, Value>,
+}
+
+/// The same as in src/lib/aiPermissions.ts. Notes, links and deleting are only ever turned on by the user.
+const DEFAULT_AI_PERMISSIONS: [&str; 4] = ["see_inbox", "change_tasks", "change_projects", "change_inbox"];
+
+/// 0.4.0-beta.1 had one setting instead, `ai_access`: "off", "read" or "write".
+fn upgrade(mut settings: Settings) -> Settings {
+    match settings.other.remove("ai_access").as_ref().and_then(Value::as_str) {
+        Some("read") => {
+            settings.ai_enabled = true;
+            settings.ai_permissions = vec!["see_inbox".into()];
+        }
+        Some("write") => settings.ai_enabled = true,
+        _ => {}
+    }
+    settings
 }
 
 impl Default for Settings {
@@ -34,6 +54,8 @@ impl Default for Settings {
             quick_capture_keys: None,
             show_widget: false,
             widget_on_top: false,
+            ai_enabled: false,
+            ai_permissions: DEFAULT_AI_PERMISSIONS.map(String::from).into(),
             other: Map::new(),
         }
     }
@@ -51,7 +73,7 @@ impl SettingsState {
         let current = std::fs::read_to_string(&path)
             .ok()
             .and_then(|text| match serde_json::from_str(&text) {
-                Ok(settings) => Some(settings),
+                Ok(settings) => Some(upgrade(settings)),
                 Err(e) => {
                     eprintln!("Couldn't read {}: {e}. Using the default settings.", path.display());
                     None
@@ -77,5 +99,30 @@ impl SettingsState {
         let tmp = self.path.with_extension("json.tmp");
         std::fs::write(&tmp, text).map_err(|e| format!("Couldn't save the settings: {e}"))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| format!("Couldn't save the settings: {e}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(json: &str) -> Settings {
+        upgrade(serde_json::from_str(json).unwrap())
+    }
+
+    #[test]
+    fn old_ai_access() {
+        let off = read(r#"{ "ai_access": "off", "accent": "blue" }"#);
+        assert!(!off.ai_enabled && off.ai_permissions == DEFAULT_AI_PERMISSIONS);
+        assert!(off.other.contains_key("accent") && !off.other.contains_key("ai_access"));
+        let see = read(r#"{ "ai_access": "read" }"#);
+        assert!(see.ai_enabled && see.ai_permissions == ["see_inbox"]);
+        let change = read(r#"{ "ai_access": "write" }"#);
+        assert!(change.ai_enabled && change.ai_permissions == DEFAULT_AI_PERMISSIONS);
+        assert!(!read("{}").ai_enabled);
+        // Saved and read again: the user's own choice stays.
+        let own = read(r#"{ "ai_enabled": true, "ai_permissions": [] }"#);
+        let again = read(&serde_json::to_string(&own).unwrap());
+        assert!(again.ai_enabled && again.ai_permissions.is_empty());
     }
 }

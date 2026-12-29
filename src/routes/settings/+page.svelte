@@ -7,6 +7,7 @@
   import type { IconName } from "$lib/components/Icon.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import AboutSettings from "$lib/components/settings/AboutSettings.svelte";
+  import AiSettings from "$lib/components/settings/AiSettings.svelte";
   import AppearanceSettings from "$lib/components/settings/AppearanceSettings.svelte";
   import DataSettings from "$lib/components/settings/DataSettings.svelte";
   import DateTimeSettings from "$lib/components/settings/DateTimeSettings.svelte";
@@ -56,6 +57,7 @@
     | "projects"
     | "templates"
     | "data"
+    | "ai"
     | "about";
 
   const SECTIONS: { id: SectionId; label: string; icon: IconName; group: string; keywords: string }[] = [
@@ -122,6 +124,7 @@
       group: "App",
       keywords: "",
     },
+    { id: "ai", label: "AI access", icon: "bot", group: "App", keywords: "" },
     { id: "about", label: "About", icon: "info", group: "App", keywords: "" },
   ];
 
@@ -234,6 +237,8 @@
     </SettingsCard>
   {:else if id === "data"}
     <DataSettings />
+  {:else if id === "ai"}
+    <AiSettings />
   {:else if id === "about"}
     <AboutSettings {version} />
   {/if}

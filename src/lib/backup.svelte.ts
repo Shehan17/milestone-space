@@ -5,6 +5,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { clearAiHistory } from "./aiActivity.svelte";
 import { backupDatabaseTo, closeDatabase, deleteAllData, getAllData, getProjects, getStashedTasks, getTasks } from "./db";
 import { settings, updateSettings } from "./settings.svelte";
 import { STATUS_LABELS, TASK_STATUS_LABELS, PRIORITY_LABELS } from "./types";
@@ -81,6 +82,7 @@ export async function restoreBackup(path: string): Promise<string> {
   await backupDatabaseTo(safetyCopy);
   await closeDatabase();
   await invoke("restore_backup", { path });
+  clearAiHistory();
   return safetyCopy;
 }
 
@@ -97,6 +99,7 @@ export async function deleteEverything(): Promise<string> {
     throw new Error(`The backup didn't work, so nothing was deleted: ${e}`);
   }
   await deleteAllData();
+  clearAiHistory();
   await updateSettings({ default_category_id: 2 });
   return path;
 }

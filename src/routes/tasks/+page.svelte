@@ -17,6 +17,7 @@
   import { addTask, deleteTask, getMilestones, getProjects, getTasks, setTaskDone, setTasksPlanned, stashTask, updateTask } from "$lib/db";
   import { todayString } from "$lib/dates";
   import { ms } from "$lib/motion";
+  import { useEditing } from "$lib/editing.svelte";
   import { onDataChanged } from "$lib/quickadd.svelte";
   import { isArchived } from "$lib/settings.svelte";
   import { useShortcuts } from "$lib/shortcuts.svelte";
@@ -126,6 +127,7 @@
   // ----- Task form -----
   let formOpen = $state(false);
   let editingId = $state<number | null>(null);
+  useEditing(() => (formOpen && editingId !== null ? { table: "tasks", id: editingId } : null));
   let draft = $state<TaskInput>(emptyTask(null));
 
   function openNew() {

@@ -7,7 +7,9 @@
     moveProjectLink,
     updateProjectLink,
   } from "$lib/db";
+  import { useEditing } from "$lib/editing.svelte";
   import { isLocalPath, normalizeUrl } from "$lib/links";
+  import { onDataChanged } from "$lib/quickadd.svelte";
   import { toast } from "$lib/toast.svelte";
   import { LINK_TYPE_LABELS, type LinkType, type ProjectLink, type ProjectLinkInput } from "$lib/types";
   import EmptyState from "./EmptyState.svelte";
@@ -47,6 +49,9 @@
     load();
   });
 
+  // An AI app changed something (Settings › AI access).
+  onDataChanged(load);
+
   /** Web links open in the default browser, local paths in Explorer (or their default app). */
   async function open(link: ProjectLink) {
     try {
@@ -58,6 +63,7 @@
 
   let formOpen = $state(false);
   let editingId = $state<number | null>(null);
+  useEditing(() => (formOpen && editingId !== null ? { table: "project_links", id: editingId } : null));
   let draft = $state<ProjectLinkInput>({ project_id: 0, title: "", url: "", type: "other" });
 
   function openNew() {

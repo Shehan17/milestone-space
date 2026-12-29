@@ -10,7 +10,7 @@ export const pillars: Pillar[] = [
     title: "Offline and private",
     text:
       "No account, no server, no subscription. Everything lives in one SQLite file on your computer, " +
-      "so the app opens instantly and your clients' details never leave your machine.",
+      "and stays there unless you choose to connect an AI app. That's off by default.",
   },
   {
     icon: "briefcase",
