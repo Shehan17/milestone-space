@@ -17,7 +17,13 @@
     | "keyboard"
     | "users"
     | "github"
-    | "download";
+    | "download"
+    | "play"
+    | "bot"
+    | "check"
+    | "minus"
+    | "chevron-down"
+    | "code";
 </script>
 
 <script lang="ts">
@@ -119,5 +125,24 @@
     <path d="M12 15V3" />
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
     <path d="m7 10 5 5 5-5" />
+  {:else if name === "play"}
+    <polygon points="6 3 20 12 6 21 6 3" fill="currentColor" />
+  {:else if name === "bot"}
+    <path d="M12 8V4H8" />
+    <rect width="16" height="12" x="4" y="8" rx="2" />
+    <path d="M2 14h2" />
+    <path d="M20 14h2" />
+    <path d="M15 13v2" />
+    <path d="M9 13v2" />
+  {:else if name === "check"}
+    <path d="M20 6 9 17l-5-5" />
+  {:else if name === "minus"}
+    <path d="M5 12h14" />
+  {:else if name === "chevron-down"}
+    <path d="m6 9 6 6 6-6" />
+  {:else if name === "code"}
+    <path d="m18 16 4-4-4-4" />
+    <path d="m6 8-4 4 4 4" />
+    <path d="m14.5 4-5 16" />
   {/if}
 </svg>

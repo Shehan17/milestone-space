@@ -410,7 +410,9 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   Tailwind (`@source not "../website"` in `src/app.css`) leave it out; check it with `npm run check` and
   `npm run build` inside `website/`.
 - It imports the screenshots from `docs/screenshots` and the icon from `src-tauri/icons` (no copies), and
-  uses the app's Aurora color tokens and Onest font. Copy lives in `website/src/lib/content.ts`.
+  uses the app's Aurora color tokens and Onest font. Copy lives in `website/src/lib/content.ts`, with the regions of the
+  screenshots shown close up (`closeUps`: check them after retaking one). `VITE_HIDE_DEV_BADGE=1` hides the DEV badge for
+  screenshots. The YouTube video loads only when clicked. `aiPermissions` there copies the app's default AI switches.
 - Deployed to GitHub Pages by `.github/workflows/website.yml` on pushes to `main` that touch `website/`,
   `docs/screenshots/` or `src-tauri/icons/`. It's served from `/milestone-space` (`BASE_PATH`), so links use
   `resolve()` from `$app/paths`, never a bare `/...`.
