@@ -33,6 +33,8 @@ import {
   getCategories,
   getClients,
   getInboxItems,
+  getStashedInboxItems,
+  getStashedTasks,
   getMilestones,
   getNotes,
   getProject,
@@ -59,7 +61,7 @@ import { isLocalPath, linkError, normalizeUrl } from "./links";
 import { settings } from "./settings.svelte";
 import { errorText, toast } from "./toast.svelte";
 import { LINK_TYPES, PRIORITIES, PROJECT_COLORS, PROJECT_STATUSES, byTodayOrder, inShownProject, validCategoryId } from "./types";
-import type { Category, LinkType, Milestone, MilestoneInput, Note, NoteInput, Priority, Project, ProjectInput, ProjectLink, ProjectLinkInput, ProjectStatus, Task, TaskInput, TaskStatus } from "./types";
+import type { Category, InboxItem, LinkType, Milestone, MilestoneInput, Note, NoteInput, Priority, Project, ProjectInput, ProjectLink, ProjectLinkInput, ProjectStatus, Task, TaskInput, TaskStatus } from "./types";
 
 type Args = Record<string, unknown>;
 
@@ -88,6 +90,23 @@ function requiredText(args: Args, name: string): string {
 
 /** Titles are one line in the app. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ");
+
+/** Also in the schemas (mcp.rs), but not every AI app keeps to those. */
+const MAX_TITLE = 200;
+
+function titleArg(args: Args, name = "title"): string | null {
+  const value = textArg(args, name);
+  if (value === null) return null;
+  const title = oneLine(value);
+  if (title.length > MAX_TITLE) throw new Error(`${name} is too long: ${title.length} characters, the most is ${MAX_TITLE}.`);
+  return title;
+}
+
+function requiredTitle(args: Args, name = "title"): string {
+  const title = titleArg(args, name);
+  if (!title) throw new Error(`${name} is required.`);
+  return title;
+}
 
 function idArg(args: Args, name: string): number | null {
   const value = args[name] ?? null;
@@ -141,8 +160,19 @@ function priorityArg(args: Args): Priority | null {
 
 async function existingTask(id: number): Promise<Task> {
   const task = (await getTasks()).find((t) => t.id === id);
-  if (!task) throw new Error(`There is no task with id ${id}. Use list_tasks to find it.`);
-  return task;
+  if (task) return task;
+  if ((await getStashedTasks()).some((t) => t.id === id)) throw new Error(`Task ${id} is ${IN_STASH}`);
+  throw new Error(`There is no task with id ${id}. Use list_tasks to find it.`);
+}
+
+/** Stashed things are hidden everywhere else in the app, so their text isn't given either. */
+const IN_STASH = "in the Stash (parked for later), so it can't be changed here. The user can take it out in MilestoneSpace.";
+
+async function existingIdea(id: number): Promise<InboxItem> {
+  const idea = (await getInboxItems()).find((item) => item.id === id);
+  if (idea) return idea;
+  if ((await getStashedInboxItems()).some((item) => item.id === id)) throw new Error(`Idea ${id} is ${IN_STASH}`);
+  throw new Error(`There is no idea with id ${id} in the Inbox. Use list_inbox to find it.`);
 }
 
 async function existingMilestone(id: number) {
@@ -314,8 +344,8 @@ interface NewTask {
 }
 
 /** Checks a new task's arguments. `milestones` and `projects`: all of them, so a list of tasks reads them once. */
-function newTask(args: Args, titleArg: string | null, projects: Project[], milestones: Milestone[]): NewTask {
-  const title = titleArg ?? oneLine(requiredText(args, "title"));
+function newTask(args: Args, givenTitle: string | null, projects: Project[], milestones: Milestone[]): NewTask {
+  const title = givenTitle ?? requiredTitle(args);
   let projectId = idArg(args, "project_id");
   const milestoneId = idArg(args, "milestone_id");
   if (projectId !== null && !projects.some((p) => p.id === projectId)) {
@@ -411,7 +441,7 @@ const OPEN_STATUSES: TaskStatus[] = ["todo", "in_progress"];
 async function updateTaskTool(args: Args) {
   const task = await existingTask(requiredId(args, "task_id"));
   const clear = clearArg(args, CLEARABLE);
-  const title = textArg(args, "title");
+  const title = titleArg(args);
   const dueDate = dateArg(args, "due_date");
   const projectId = idArg(args, "project_id");
   const milestoneId = idArg(args, "milestone_id");
@@ -424,7 +454,7 @@ async function updateTaskTool(args: Args) {
   const next: TaskInput = {
     project_id: clear.includes("project") ? null : (projectId ?? task.project_id),
     milestone_id: clear.includes("milestone") ? null : task.milestone_id,
-    title: title === null ? task.title : oneLine(title),
+    title: title ?? task.title,
     priority: priorityArg(args) ?? task.priority,
     due_date: clear.includes("due_date") ? null : (dueDate ?? task.due_date),
     status: status ?? task.status,
@@ -508,9 +538,10 @@ async function listInbox(args: Args) {
 /** Makes a task from an idea and takes the idea out of the Inbox, as one change. */
 async function inboxToTask(args: Args) {
   const ideaId = requiredId(args, "idea_id");
-  const idea = (await getInboxItems()).find((item) => item.id === ideaId);
-  if (!idea) throw new Error(`There is no idea with id ${ideaId} in the Inbox. Use list_inbox to find it.`);
-  const { input, plannedFor } = newTask(args, oneLine(textArg(args, "title") ?? idea.text), await getProjects(), await getMilestones());
+  const idea = await existingIdea(ideaId);
+  const title = titleArg(args) ?? oneLine(idea.text);
+  if (title.length > MAX_TITLE) throw new Error(`The idea is too long for a title (${title.length} characters). Give a title of at most ${MAX_TITLE}.`);
+  const { input, plannedFor } = newTask(args, title, await getProjects(), await getMilestones());
 
   const ideaRow: RowRef = { table: "inbox_items", id: ideaId };
   const alongside = milestoneRows([input.milestone_id]);
@@ -542,7 +573,7 @@ async function inboxToTask(args: Args) {
 
 async function createMilestone(args: Args) {
   const projectId = requiredId(args, "project_id");
-  const title = oneLine(requiredText(args, "title"));
+  const title = requiredTitle(args);
   const description = textArg(args, "description") ?? "";
   const startDate = dateArg(args, "start_date");
   const dueDate = dateArg(args, "due_date");
@@ -562,7 +593,7 @@ async function createMilestone(args: Args) {
 async function updateMilestoneTool(args: Args) {
   const milestone = await existingMilestone(requiredId(args, "milestone_id"));
   const clear = clearArg(args, ["description", "start_date", "due_date"]);
-  const title = textArg(args, "title");
+  const title = titleArg(args);
   const description = textArg(args, "description");
   const startDate = dateArg(args, "start_date");
   const dueDate = dateArg(args, "due_date");
@@ -570,7 +601,7 @@ async function updateMilestoneTool(args: Args) {
 
   const next: MilestoneInput = {
     project_id: milestone.project_id,
-    title: title === null ? milestone.title : oneLine(title),
+    title: title ?? milestone.title,
     description: clear.includes("description") ? "" : (description ?? milestone.description),
     start_date: clear.includes("start_date") ? null : (startDate ?? milestone.start_date),
     due_date: clear.includes("due_date") ? null : (dueDate ?? milestone.due_date),
@@ -647,7 +678,7 @@ function leastUsedColor(projects: Project[]): string {
 }
 
 async function createProject(args: Args) {
-  const name = oneLine(requiredText(args, "name"));
+  const name = requiredTitle(args, "name");
   const description = textArg(args, "description") ?? "";
   const deadline = dateArg(args, "deadline");
   const categoryName = textArg(args, "category");
@@ -687,7 +718,7 @@ async function createProject(args: Args) {
 async function updateProjectTool(args: Args) {
   const project = await existingProject(requiredId(args, "project_id"));
   const clear = clearArg(args, ["description", "deadline"]);
-  const name = textArg(args, "name");
+  const name = titleArg(args, "name");
   const description = textArg(args, "description");
   const deadline = dateArg(args, "deadline");
   const status = textArg(args, "status") as ProjectStatus | null;
@@ -699,7 +730,7 @@ async function updateProjectTool(args: Args) {
   const next: ProjectInput = {
     category_id: project.category_id,
     client_id: project.client_id,
-    name: name === null ? project.name : oneLine(name),
+    name: name ?? project.name,
     description: clear.includes("description") ? "" : (description ?? project.description),
     status: status ?? project.status,
     deadline: clear.includes("deadline") ? null : (deadline ?? project.deadline),
@@ -745,17 +776,40 @@ async function updateProjectTool(args: Args) {
   return { project: await result(), changed: changes };
 }
 
-/** What a note is called here: its title, else its first line. */
+/** What a note is called here: its title, else its first line, up to MAX_TITLE characters. */
 function noteName(note: Pick<Note, "title" | "content">): string {
-  return oneLine(note.title.trim() || (note.content.split("\n").find((line) => line.trim()) ?? "").trim());
+  const name = oneLine(note.title.trim() || (note.content.split("\n").find((line) => line.trim()) ?? "").trim());
+  return name.slice(0, MAX_TITLE).trim();
 }
 
-const noteResult = (note: Note) => ({ id: note.id, name: noteName(note), title: note.title || null, content: note.content });
+const noteResult = (note: Note) => ({ id: note.id, name: noteName(note) });
 
+/** The most note text in one result, in characters: more would fill an AI's memory of the conversation. */
+const MAX_NOTE_TEXT = 50_000;
+
+/** A project's notes, or one note (`note_id`), in parts when it's too long for one result. */
 async function listNotes(args: Args) {
+  const noteId = idArg(args, "note_id");
+  const projectId = idArg(args, "project_id");
+  const part = idArg(args, "part");
+  if (noteId !== null) {
+    const note = await existingNote(noteId);
+    if (projectId !== null && note.project_id !== projectId) throw new Error(`Note ${noteId} is in another project (${note.project_id}).`);
+    const parts = Math.max(1, Math.ceil(note.content.length / MAX_NOTE_TEXT));
+    const shown = part ?? 1;
+    if (shown < 1 || shown > parts) throw new Error(`part must be from 1 to ${parts}.`);
+    const content = note.content.slice((shown - 1) * MAX_NOTE_TEXT, shown * MAX_NOTE_TEXT);
+    return { note: { ...noteResult(note), content, ...(parts > 1 && { part: shown, parts }) } };
+  }
+  if (part !== null) throw new Error("part needs a note_id.");
   const project = await existingProject(requiredId(args, "project_id"));
-  const notes = await getNotes({ type: "project", id: project.id });
-  return { project: { id: project.id, name: project.name }, notes: notes.map(noteResult) };
+  let left = MAX_NOTE_TEXT;
+  const notes = (await getNotes({ type: "project", id: project.id })).map((note) => {
+    if (note.content.length > left) return { ...noteResult(note), length: note.content.length, not_shown: "Read it with note_id" };
+    left -= note.content.length;
+    return { ...noteResult(note), content: note.content };
+  });
+  return { project: { id: project.id, name: project.name }, notes };
 }
 
 async function listLinks(args: Args) {
@@ -764,10 +818,17 @@ async function listLinks(args: Args) {
   return { project: { id: project.id, name: project.name }, links: links.map(linkResult) };
 }
 
-/** A link can also be a folder on this computer: its path is never shared. */
+const FOLDER_TITLE = "Folder on the user's computer";
+/** C:\work or \\server\share anywhere in a text. Not the "s:/" of https://. */
+const HAS_PATH = /(^|[^a-z])[a-z]:[\\/]|\\\\[^\s\\]/i;
+
+/** A link's title as the AI sees it: folder paths are never shared, and people use them as titles too. */
+const linkTitle = (title: string) => (HAS_PATH.test(title) ? FOLDER_TITLE : title);
+
+/** A link can also be a folder on this computer: its path isn't shared either. */
 const linkResult = ({ id, title, url, type }: ProjectLink) => ({
   id,
-  title,
+  title: linkTitle(title),
   type,
   ...(isLocalPath(url) || !isWebAddress(url) ? { folder: "On the user's computer, path not shared" } : { url }),
 });
@@ -807,7 +868,7 @@ async function existingLink(id: number): Promise<ProjectLink> {
 
 async function addLinkTool(args: Args) {
   const project = await existingProject(requiredId(args, "project_id"));
-  const title = oneLine(requiredText(args, "title"));
+  const title = requiredTitle(args);
   const url = urlArg(args);
   if (url === null) throw new Error("url is required.");
   const id = await addProjectLink({ project_id: project.id, title, url, type: linkTypeArg(args) ?? linkTypeOf(url) });
@@ -822,10 +883,10 @@ async function addLinkTool(args: Args) {
 /** Changes only what's given. */
 async function updateLinkTool(args: Args) {
   const link = await existingLink(requiredId(args, "link_id"));
-  const title = textArg(args, "title");
+  const title = titleArg(args);
   const next: ProjectLinkInput = {
     project_id: link.project_id,
-    title: title === null ? link.title : oneLine(title),
+    title: title ?? link.title,
     url: urlArg(args) ?? link.url,
     type: linkTypeArg(args) ?? link.type,
   };
@@ -855,7 +916,7 @@ async function existingNote(id: number): Promise<Note> {
 
 async function addNoteTool(args: Args) {
   const project = await existingProject(requiredId(args, "project_id"));
-  const title = oneLine(textArg(args, "title") ?? "");
+  const title = titleArg(args) ?? "";
   const content = textArg(args, "content") ?? "";
   if (!title && !content) throw new Error("Give a title, content or both.");
   const id = await addNote({ type: "project", id: project.id }, { title, content, color: null });
@@ -871,11 +932,11 @@ async function addNoteTool(args: Args) {
 async function updateNoteTool(args: Args) {
   const note = await existingNote(requiredId(args, "note_id"));
   const clear = clearArg(args, ["title", "content"]);
-  const title = textArg(args, "title");
+  const title = titleArg(args);
   const content = textArg(args, "content");
   notBoth(clear, { title, content });
   const next: NoteInput = {
-    title: clear.includes("title") ? "" : title === null ? note.title : oneLine(title),
+    title: clear.includes("title") ? "" : (title ?? note.title),
     content: clear.includes("content") ? "" : (content ?? note.content),
     color: note.color,
   };
@@ -917,8 +978,7 @@ async function deleteTaskTool(args: Args) {
 
 async function deleteIdea(args: Args) {
   const id = requiredId(args, "idea_id");
-  const idea = (await getInboxItems()).find((item) => item.id === id);
-  if (!idea) throw new Error(`There is no idea with id ${id} in the Inbox. Use list_inbox to find it.`);
+  const idea = await existingIdea(id);
   checkName(args, "text", idea.text);
   const rows: RowRef[] = [{ table: "inbox_items", id }];
   const before = await rowStamps(rows);
@@ -940,13 +1000,13 @@ async function deleteNoteTool(args: Args) {
 
 async function deleteLinkTool(args: Args) {
   const link = await existingLink(requiredId(args, "link_id"));
-  checkName(args, "title", link.title);
+  checkName(args, "title", linkTitle(link.title));
   const rows: RowRef[] = [{ table: "project_links", id: link.id }];
   notBeingEdited(rows);
   const before = await rowStamps(rows);
   const undo = await deleteProjectLink(link.id);
   await recordAiChange({ message: `AI deleted the link “${link.title}”`, rows, before, undo, blocked: projectGone(link.project_id) });
-  return { deleted: true, title: link.title };
+  return { deleted: true, title: linkTitle(link.title) };
 }
 
 async function deleteMilestoneTool(args: Args) {

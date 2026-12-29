@@ -240,6 +240,76 @@ test("only web addresses become links", async () => {
   }
 });
 
+test("titles have a longest length", async () => {
+  const project_id = await newProject();
+  const task_id = await newTask();
+  const long = "x".repeat(201);
+  for (const [tool, args] of [
+    ["add_task", { title: long }],
+    ["add_tasks", { tasks: [{ title: long }] }],
+    ["update_task", { task_id, title: long }],
+    ["create_milestone", { project_id, title: long }],
+    ["add_note", { project_id, title: long }],
+    ["add_link", { project_id, title: long, url: "https://example.com" }],
+    ["create_project", { name: long }],
+    ["update_project", { project_id, name: long }],
+  ]) {
+    assert.match((await ask(tool, args)).error ?? "", /too long/, tool);
+  }
+  await newTask({ title: "x".repeat(200) });
+
+  const idea_id = await db.addInboxItem(long);
+  assert.match((await ask("inbox_to_task", { idea_id })).error, /Give a title/);
+  await call("inbox_to_task", { idea_id, title: "Short" });
+});
+
+test("something stashed is said to be, without its text", async () => {
+  const task_id = await newTask({ title: "Private plan" });
+  await db.stashTask(task_id);
+  const idea_id = await db.addInboxItem("Private idea");
+  await db.stashInboxItem(idea_id);
+  for (const [tool, args] of [["complete_task", { task_id }], ["update_task", { task_id, title: "x" }], ["inbox_to_task", { idea_id }]]) {
+    const { error } = await ask(tool, args);
+    assert.match(error, /Stash/, tool);
+    assert.doesNotMatch(error, /Private/, tool);
+  }
+});
+
+test("a folder path in a link's title isn't shared", async () => {
+  const project_id = await newProject();
+  const url = "D:\\Clients\\Zed";
+  for (const title of [url, `Files in ${url}`, "\\\\server\\Zed", "D:/Clients/Zed"]) await db.addProjectLink({ project_id, title, url, type: "other" });
+  await db.addProjectLink({ project_id, title: "https://example.com/a", url: "https://example.com/a", type: "website" });
+  const { links } = await call("list_links", { project_id });
+  assert.doesNotMatch(JSON.stringify(links), /Zed/);
+  assert.equal(links.at(-1).title, "https://example.com/a");
+  const deleted = await call("delete_link", { link_id: links[0].id, title: links[0].title });
+  assert.doesNotMatch(JSON.stringify(deleted), /Zed/);
+});
+
+test("list_notes stays small, and long notes come in parts", async () => {
+  const project_id = await newProject();
+  const add = (title, content) => db.addNote({ type: "project", id: project_id }, { title, content, color: null });
+  const long = await add("Long", `${"a".repeat(50_000)}${"b".repeat(50_000)}c`);
+  for (let i = 0; i < 10; i++) await add(`Note ${i}`, "y".repeat(20_000));
+  await add("", "z".repeat(1000));
+  const reply = await call("list_notes", { project_id });
+  assert.equal(reply.notes.length, 12);
+  assert.ok(JSON.stringify(reply).length < 60_000);
+  assert.ok(reply.notes.every((n) => n.name.length <= 200));
+  assert.equal(reply.notes.find((n) => n.id === long).length, 100_001);
+
+  let text = "";
+  for (let part = 1; part <= 3; part++) text += (await call("list_notes", { note_id: long, part })).note.content;
+  assert.equal(text, `${"a".repeat(50_000)}${"b".repeat(50_000)}c`);
+  assert.ok((await ask("list_notes", { note_id: long, part: 4 })).error);
+  assert.ok((await ask("list_notes")).error);
+  // A person's note reads as not there.
+  const person = await db.addClient({ name: "Pat", role: "team", email: "", phone: "" });
+  const theirs = await db.addNote({ type: "client", id: person }, { title: "Secret", content: "x", color: null });
+  assert.doesNotMatch((await ask("list_notes", { note_id: theirs })).error, /Secret/);
+});
+
 test("a request nobody waits for any more is skipped", async () => {
   ask("add_task", { title: "Too late" }, Date.now() - 1);
   assert.equal((await call("list_tasks", { search: "Too late" })).tasks.length, 0);

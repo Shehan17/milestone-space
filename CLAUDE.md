@@ -276,11 +276,15 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 50, until the app closes) with Undo,
   refused once a touched row's `updated_at` changed (a task's milestone is only `alongside`: it doesn't block); a burst shares one toast with Review.
   Inbox ideas, project notes and links are only in the results of their own tools. Never in any result or error: people,
-  notes about people, project details, folders (a link to a folder shows without its path; links from an AI must be http(s),
+  notes about people, project details, folders (a link to a folder shows without its path, in its title too; links from an AI must be http(s),
   since clicking one opens it) (`create_project` takes a client's name and only says whether it matched).
   Something open in an edit form can't be changed or deleted by an AI (saving the form would undo it): every form that
   edits a project, milestone, task, note or link calls `useEditing()` (`editing.svelte.ts`), and the tools
   `notBeingEdited()`. An argument a tool doesn't have is refused in Rust (`unknown_argument()`, mcp.rs).
+  A stashed task or idea answers that it's in the Stash, without its text. Titles and names from an AI are at most 200
+  characters (`MAX_TITLE` in ai.ts, also in the schemas), and `list_notes` gives at most 50,000 characters of text:
+  the rest is read with `note_id` (and `part`). Tools that replace the user's text (`update_note`, `update_link`) are
+  marked destructive like the deletes.
   Edit tools change only the given fields; emptying one takes
   `clear`, never null. The dev build has its own pipe and server name (`milestonespace-dev`); while an AI app is
   connected to it, its exe is locked and Rust can't rebuild. `cargo test --lib` covers the access levels, arguments and the pipe; `npm run test:ai` the tools and their Undo.
