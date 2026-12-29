@@ -8,6 +8,11 @@
 Offline, private, and made for freelancers who juggle client work, side projects and study.</p>
 
 <p align="center">
+  <a href="https://shehan17.github.io/milestone-space/"><strong>Website</strong></a> ·
+  <a href="https://github.com/Shehan17/milestone-space/releases/latest"><strong>Download for Windows</strong></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/today.png" alt="The Today page: today's plan, what needs attention, pinned projects and what's coming up" />
 </p>
 
@@ -90,8 +95,9 @@ done. They can be planned for today too.
 
 ![General tasks](docs/screenshots/misc.png)
 
-### Clients
-A client's page shows their projects and notes.
+### Network
+The people you deal with: clients, your team and others. A person's page shows the tasks they're on, their projects
+if they're a client, and notes.
 
 ![Client page](docs/screenshots/client.png)
 
@@ -112,25 +118,25 @@ backups and more.
 
 - **Today**: plan the day from all projects; needs attention, stats, pinned projects, coming up, and a
   Getting started checklist.
-- **Projects** with editable categories (Client, Personal, Study and your own), color, status, deadline
+- **Projects** with editable categories (Personal, Study, Freelance and your own), color, status, deadline
   and pinning; completed projects can be archived.
-- **Categories**: add, rename and delete custom categories from the sidebar; deleting one moves its
-  projects to Personal (with Undo).
+- **Categories**: add, rename, reorder and delete them; deleting one moves its projects to a category you
+  pick (with Undo).
 - **Project page** tabs: Overview, Tasks (list or Kanban board, Stash), Milestones (timeline), Notes & links.
 - **Tasks** with priorities, due dates and milestones; friendly deadlines (overdue in red, due within
   3 days in orange).
-- **Note cards** for projects and clients: markdown, clickable checklists, colors, pinning, reorder by drag.
+- **Note cards** for projects and people: markdown, clickable checklists, colors, pinning, reorder by drag.
 - **Links and details** per project; open a project's local folder in Explorer or VS Code.
 - **Inbox** and **quick capture** from anywhere with a global shortcut.
 - **General tasks** for to-dos that don't need a project.
-- **All tasks** with filters, **Clients** with their own pages, and **Categories** (`G then K`).
+- **All tasks** with filters, and a **Network** of clients, team members and others, each with their own page.
 - **Today widget** on the desktop.
 - **Reminders**: Windows notifications for deadlines, a daily summary, quiet hours.
 - **Backups**: automatic backups to a folder you choose, manual backup and restore.
 - **AI access** (from 0.4, optional): let ChatGPT, Claude or another MCP app on your computer list, add and edit your
   projects, milestones and tasks, and sort your Inbox. A switch for each thing it may see, change or delete; notes, links
   and deleting are off until you turn them on. Recent AI changes are listed in Settings, with Undo until you quit.
-- **Themes**: 5 color themes plus an accent color.
+- **Themes**: 6 color themes plus an accent color.
 - **Keyboard first**: shortcuts everywhere (press **?**), and Undo (Ctrl+Z) after deleting a task, note or link.
 - Runs in the tray and can start with Windows.
 
@@ -199,7 +205,7 @@ src/
     types.ts         shared types
     theme.ts         color themes
     components/      reusable UI components
-  routes/            pages: Today, inbox, projects, tasks, misc, clients, settings,
+  routes/            pages: Today, inbox, projects, tasks, misc, categories, network, settings,
                      plus the quick capture and widget windows
 src-tauri/           Tauri (Rust) app, config and icons
 scripts/seed-dev.mjs sample data for the dev database
