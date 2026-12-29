@@ -433,6 +433,7 @@ pub fn run() {
             open_main,
             ai::ai_respond,
             ai::ai_helper_path,
+            ai::ai_listener_error,
             connect::ai_connectable,
             connect::ai_connect,
             data::app_paths,
@@ -451,6 +452,7 @@ pub fn run() {
             let current = settings.get();
             app.manage(settings);
             app.manage(ai::AiRequests::default());
+            app.manage(ai::AiListener::default());
             mcp::listen(handle.clone());
 
             // Another program (or the other build) may already own the keys: log it and carry on.

@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import Icon from "$lib/components/Icon.svelte";
   import { aiChanges, markAiChangesSeen, undoAiChange } from "$lib/aiActivity.svelte";
   import { AI_ACTIONS, AI_PERMISSION_ROWS, NEEDS_SEE, type AiPermission } from "$lib/aiPermissions";
@@ -77,6 +78,16 @@
   });
   $effect(() => {
     if (changesVisible && focused && changes.some((c) => !c.seen)) markAiChangesSeen();
+  });
+
+  /** Why AI apps can't connect; Rust keeps trying (mcp.rs). */
+  let listenerError = $state<string | null>(null);
+  onMount(() => {
+    const unlisten = listen<string | null>("ai-listener", ({ payload }) => (listenerError = payload));
+    unlisten.then(async () => (listenerError = await invoke<string | null>("ai_listener_error")));
+    return () => {
+      unlisten.then((stop) => stop());
+    };
   });
 
   let path = $state("");
@@ -214,6 +225,16 @@
   </SettingRow>
 </SettingsCard>
 
+{#if listenerError && settings.ai_enabled}
+  <SettingsCard tone="danger">
+    <SettingRow
+      label="AI apps can't connect right now"
+      description="MilestoneSpace keeps trying. If this stays, restart it. ({listenerError})"
+      keywords="ai mcp error connection"
+    />
+  </SettingsCard>
+{/if}
+
 <!-- The keywords name every app, so a search finds this card whichever one is picked. -->
 {#snippet connect(keywords: string)}
   <SettingBlock label="Connect an AI app" {keywords}>
@@ -297,7 +318,7 @@
   {/each}
   <SettingBlock label="Never shared" keywords="mcp ai privacy people emails phone notes folders details warning delete">
     <div class="space-y-2 px-5 py-3.5 text-xs text-muted">
-      <p>Never shared: people and notes about them, project details, folder paths. Reconnect the AI app after a change here.</p>
+      <p>Never shared: people and notes about them, project details, folder paths. Some AI apps need a reconnect after a change here.</p>
       {#if riskyMix}
         <p class="flex gap-2 text-fg">
           <span class="text-danger"><Icon name="alert" size={16} /></span>

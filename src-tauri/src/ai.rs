@@ -123,6 +123,22 @@ pub async fn handle(app: &AppHandle, request: Request) -> Reply {
     })
 }
 
+/// Why AI apps can't connect right now, or None (mcp::listen keeps trying). Settings › AI access shows it.
+#[derive(Default)]
+pub struct AiListener(Mutex<Option<String>>);
+
+const LISTENER_EVENT: &str = "ai-listener";
+
+pub fn set_listener_error(app: &AppHandle, error: Option<String>) {
+    *app.state::<AiListener>().0.lock().unwrap() = error.clone();
+    let _ = app.emit_to("main", LISTENER_EVENT, error);
+}
+
+#[tauri::command]
+pub fn ai_listener_error(listener: State<AiListener>) -> Option<String> {
+    listener.0.lock().unwrap().clone()
+}
+
 /// The main window's answer to an "ai-request".
 #[tauri::command]
 pub fn ai_respond(requests: State<AiRequests>, id: u64, reply: Reply) {

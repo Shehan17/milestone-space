@@ -8,12 +8,16 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams, GetPromptResponse,
         GetPromptResult, Implementation, JsonObject, ListPromptsResult, ListToolsResult, PaginatedRequestParams, Prompt,
-        PromptMessage, Role, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+        PromptMessage, Role, ServerCapabilities, ServerConfig, SubscriptionFilter, Tool, ToolAnnotations,
     },
-    service::RequestContext,
+    service::{NotificationContext, RequestContext, SubscriptionContext},
     ErrorData, RoleServer, ServerHandler, ServiceExt,
 };
 use serde_json::{json, Value};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 /// The first command line argument that starts the helper instead of the app. Without dashes, so
 /// `claude mcp add` doesn't take it for one of its own options.
@@ -477,22 +481,52 @@ const PROMPTS: &[PromptSpec] = &[
     },
 ];
 
-struct Helper;
+/// How often the helper looks whether the user changed the switches.
+const WATCH_EVERY: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 5000 });
 
-/// The tools the user's switches allow. None when the app doesn't say (not running): then all are listed, since most AI
-/// apps ask only once, and the app checks each call anyway.
-async fn allowed_tools() -> Option<Vec<String>> {
-    use crate::ai::{Reply, Request, LIST_ALLOWED};
-    let request = Request { tool: LIST_ALLOWED.into(), args: JsonObject::new() };
-    match tokio::time::timeout(std::time::Duration::from_secs(3), pipe::ask_app(&request)).await {
-        Ok(Ok(Reply::Ok(names))) => serde_json::from_str(&names).ok(),
-        _ => None,
+#[derive(Clone)]
+struct Helper {
+    pipe: String,
+    /// The tools the AI app was last told about. None: it hasn't asked yet.
+    listed: Arc<Mutex<Option<Vec<String>>>>,
+}
+
+impl Helper {
+    fn new(pipe: String) -> Self {
+        Self { pipe, listed: Arc::default() }
+    }
+
+    /// The tools the user's switches allow. None when the app doesn't say (not running).
+    async fn allowed_tools(&self) -> Option<Vec<String>> {
+        use crate::ai::{Reply, Request, LIST_ALLOWED};
+        let request = Request { tool: LIST_ALLOWED.into(), args: JsonObject::new() };
+        match tokio::time::timeout(Duration::from_secs(3), pipe::ask_app(&self.pipe, &request)).await {
+            Ok(Ok(Reply::Ok(names))) => serde_json::from_str(&names).ok(),
+            _ => None,
+        }
+    }
+
+    /// Waits until other tools are allowed than the AI app knows of: the user changed a switch, or started MilestoneSpace
+    /// after the AI app. While the app isn't running nothing changes: each call says so.
+    async fn tools_changed(&self) {
+        loop {
+            tokio::time::sleep(WATCH_EVERY).await;
+            if self.listed.lock().unwrap().is_none() {
+                continue;
+            }
+            let Some(allowed) = self.allowed_tools().await else { continue };
+            let mut listed = self.listed.lock().unwrap();
+            if listed.as_ref() != Some(&allowed) {
+                *listed = Some(allowed);
+                return;
+            }
+        }
     }
 }
 
 impl ServerHandler for Helper {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_prompts().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_prompts().build())
             .with_server_info(Implementation::new("milestonespace", env!("CARGO_PKG_VERSION")).with_title("MilestoneSpace"))
             .with_instructions(
                 "MilestoneSpace is the user's personal project tracker: projects with milestones and tasks, General tasks \
@@ -507,10 +541,12 @@ impl ServerHandler for Helper {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let allowed = allowed_tools().await;
+        // All of them when the app isn't running: some AI apps ask only once, and the app checks each call anyway.
+        let allowed = self.allowed_tools().await.unwrap_or_else(|| TOOLS.iter().map(|t| t.name.into()).collect());
+        *self.listed.lock().unwrap() = Some(allowed.clone());
         let tools = TOOLS
             .iter()
-            .filter(|t| allowed.as_ref().is_none_or(|names| names.iter().any(|name| name == t.name)))
+            .filter(|t| allowed.iter().any(|name| name == t.name))
             .map(|t| {
                 let hints = ToolAnnotations::new()
                     .read_only(t.read_only())
@@ -521,6 +557,38 @@ impl ServerHandler for Helper {
             })
             .collect();
         Ok(ListToolsResult::with_all_items(tools))
+    }
+
+    /// Tells the AI app when the tools change. This one is for the older MCP versions, where a server just says so; in
+    /// newer ones the AI app has to ask for it, with `listen`.
+    async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
+        let helper = self.clone();
+        tokio::spawn(async move {
+            loop {
+                helper.tools_changed().await;
+                if context.peer.notify_tool_list_changed().await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    fn accepted_subscription_filter(&self, requested: &SubscriptionFilter) -> Option<SubscriptionFilter> {
+        // rmcp keeps only what get_info() offers.
+        Some(requested.clone())
+    }
+
+    async fn listen(&self, context: SubscriptionContext) -> Result<(), ErrorData> {
+        loop {
+            tokio::select! {
+                _ = context.cancelled() => return Ok(()),
+                _ = self.tools_changed() => {
+                    if context.sink().notify_tool_list_changed().await.is_err() {
+                        return Ok(());
+                    }
+                }
+            }
+        }
     }
 
     async fn list_prompts(
@@ -551,7 +619,7 @@ impl ServerHandler for Helper {
     ) -> Result<CallToolResponse, ErrorData> {
         use crate::ai::{Reply, Request};
         let request = Request { tool: request.name.into_owned(), args: request.arguments.unwrap_or_default() };
-        let result = match pipe::ask_app(&request).await {
+        let result = match pipe::ask_app(&self.pipe, &request).await {
             Ok(Reply::Ok(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Ok(Reply::Error(message)) => CallToolResult::error(vec![ContentBlock::text(message)]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
@@ -564,7 +632,7 @@ impl ServerHandler for Helper {
 pub fn run_helper() -> ! {
     let served = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string()).and_then(|runtime| {
         runtime.block_on(async {
-            let service = Helper.serve(rmcp::transport::stdio()).await.map_err(|e| e.to_string())?;
+            let service = Helper::new(pipe::name()).serve(rmcp::transport::stdio()).await.map_err(|e| e.to_string())?;
             service.waiting().await.map(|_| ()).map_err(|e| e.to_string())
         })
     });
@@ -603,7 +671,7 @@ mod pipe {
 
     /// Pipe names are shared by everyone signed in to the computer, so it has the user's name in it. The dev build has
     /// its own, so its helper can't reach the installed app's data.
-    fn name() -> String {
+    pub fn name() -> String {
         let mut buffer = [0u16; 257];
         let mut length = buffer.len() as u32;
         // From Windows, not the environment: AI apps start the helper with only some variables.
@@ -639,29 +707,60 @@ mod pipe {
 
     /// The app's side: answers helpers for as long as the app runs.
     pub fn listen(app: AppHandle) {
-        tauri::async_runtime::spawn(async move {
-            if let Err(e) = accept(app).await {
-                eprintln!("AI access isn't available: {e}");
-            }
-        });
-    }
-
-    async fn accept(app: AppHandle) -> io::Result<()> {
-        let name = name();
-        let mut waiting = create(&name, true)?;
-        loop {
-            let connected = waiting.connect().await;
-            // The next one first, so there is always a pipe to connect to.
-            let client = std::mem::replace(&mut waiting, create(&name, false)?);
-            if connected.is_err() {
-                continue;
-            }
+        let status_app = app.clone();
+        let status = move |error| ai::set_listener_error(&status_app, error);
+        let serve = move |client| {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = answer(&app, client).await {
                     eprintln!("AI request: {e}");
                 }
             });
+        };
+        tauri::async_runtime::spawn(async move { keep_listening(&name(), Duration::from_secs(1), status, serve).await });
+    }
+
+    const LONGEST_RETRY: Duration = Duration::from_secs(30);
+
+    /// Starts over when the pipe fails, waiting longer each time it can't even start. `status` gets the error, or None
+    /// once AI apps can connect (again).
+    async fn keep_listening(name: &str, first_retry: Duration, status: impl Fn(Option<String>), serve: impl Fn(NamedPipeServer)) {
+        let mut retry = first_retry;
+        loop {
+            let mut worked = false;
+            let error = accept(name, &serve, || {
+                worked = true;
+                status(None);
+            })
+            .await;
+            eprintln!("AI apps can't connect: {error}");
+            status(Some(error.to_string()));
+            if worked {
+                retry = first_retry;
+            }
+            tokio::time::sleep(retry).await;
+            retry = (retry * 2).min(LONGEST_RETRY);
+        }
+    }
+
+    /// Takes connections until the pipe can't be made (any more); returns why.
+    async fn accept(name: &str, serve: &impl Fn(NamedPipeServer), ready: impl FnOnce()) -> io::Error {
+        let mut waiting = match create(name, true) {
+            Ok(pipe) => pipe,
+            Err(e) => return e,
+        };
+        ready();
+        loop {
+            let connected = waiting.connect().await;
+            // The next one first, so there is always a pipe to connect to.
+            let next = match create(name, false) {
+                Ok(pipe) => pipe,
+                Err(e) => return e,
+            };
+            let client = std::mem::replace(&mut waiting, next);
+            if connected.is_ok() {
+                serve(client);
+            }
         }
     }
 
@@ -679,11 +778,10 @@ mod pipe {
     }
 
     /// The helper's side. The error is a message for the AI.
-    pub async fn ask_app(request: &Request) -> Result<Reply, String> {
-        let name = name();
+    pub async fn ask_app(name: &str, request: &Request) -> Result<Reply, String> {
         let mut attempts = 0;
         let mut app = loop {
-            match ClientOptions::new().open(&name) {
+            match ClientOptions::new().open(name) {
                 Ok(app) => break app,
                 Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32) && attempts < 40 => {
                     attempts += 1;
@@ -718,6 +816,77 @@ mod pipe {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use crate::mcp::Helper;
+        use rmcp::ServiceExt;
+        use std::sync::{Arc, Mutex};
+
+        const LONG: Duration = Duration::from_secs(10);
+
+        /// Another program has the name: the app says so, keeps trying, and works once the name is free.
+        #[test]
+        fn listener_tries_again() {
+            tauri::async_runtime::block_on(async {
+                let name = format!("{}.retry{}", name(), std::process::id());
+                let blocker = create(&name, true).unwrap();
+                let (sender, mut statuses) = tokio::sync::mpsc::unbounded_channel();
+                let pipe = name.clone();
+                let listening = tauri::async_runtime::spawn(async move {
+                    keep_listening(&pipe, Duration::from_millis(20), move |e| sender.send(e).unwrap(), |_| {}).await
+                });
+                for _ in 0..2 {
+                    assert!(tokio::time::timeout(LONG, statuses.recv()).await.unwrap().unwrap().is_some());
+                }
+                drop(blocker);
+                let works = async { while statuses.recv().await.unwrap().is_some() {} };
+                tokio::time::timeout(LONG, works).await.unwrap();
+                ClientOptions::new().open(&name).unwrap();
+                listening.abort();
+            });
+        }
+
+        /// The helper speaking MCP with an AI app, and a stand-in for the app whose allowed tools change.
+        #[test]
+        fn says_when_the_tools_change() {
+            tauri::async_runtime::block_on(async {
+                let name = format!("{}.watch{}", name(), std::process::id());
+                let allowed = Arc::new(Mutex::new(r#"["list_projects"]"#));
+                let answers = allowed.clone();
+                let serve = move |mut client: NamedPipeServer| {
+                    let reply = to_line(&Reply::Ok(answers.lock().unwrap().to_string())).unwrap();
+                    tauri::async_runtime::spawn(async move {
+                        read_line(&mut client).await.unwrap();
+                        client.write_all(reply.as_bytes()).await.unwrap();
+                        let _ = client.read(&mut [0u8; 1]).await;
+                    });
+                };
+                let pipe = name.clone();
+                let app = tauri::async_runtime::spawn(async move { keep_listening(&pipe, LONG, |_| {}, serve).await });
+
+                let (ours, theirs) = tokio::io::duplex(1 << 20);
+                let helper = tauri::async_runtime::spawn(async move {
+                    let service = Helper::new(name).serve(tokio::io::split(theirs)).await.unwrap();
+                    let _ = service.waiting().await;
+                });
+                let (from_helper, mut to_helper) = tokio::io::split(ours);
+                let mut lines = BufReader::new(from_helper).lines();
+                let hello = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+"#;
+                to_helper.write_all(hello.as_bytes()).await.unwrap();
+                let mut next = async || tokio::time::timeout(LONG, lines.next_line()).await.unwrap().unwrap().unwrap();
+                assert!(next().await.contains(r#""listChanged":true"#));
+                let list = next().await;
+                assert!(list.contains("list_projects") && !list.contains("list_tasks"), "{list}");
+
+                *allowed.lock().unwrap() = r#"["list_projects","list_tasks"]"#;
+                assert!(next().await.contains("notifications/tools/list_changed"));
+                // Once, not every time it looks.
+                assert!(tokio::time::timeout(Duration::from_millis(300), lines.next_line()).await.is_err());
+                helper.abort();
+                app.abort();
+            });
+        }
 
         /// The permissions let the same user in, more than once, and lines get through both ways.
         #[test]
@@ -745,7 +914,11 @@ mod pipe {
 
     pub fn listen(_app: tauri::AppHandle) {}
 
-    pub async fn ask_app(_request: &Request) -> Result<Reply, String> {
+    pub fn name() -> String {
+        String::new()
+    }
+
+    pub async fn ask_app(_name: &str, _request: &Request) -> Result<Reply, String> {
         Err("MilestoneSpace's AI access only works on Windows.".into())
     }
 }

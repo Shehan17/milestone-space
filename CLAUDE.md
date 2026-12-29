@@ -270,7 +270,8 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
   `EXPECTED` (the test in ai.rs). The switches (a See / Change / Delete table) are in `aiPermissions.ts` and `PERMISSIONS` (ai.rs): seeing projects,
   milestones and tasks has none; notes, links and deleting are off by default and stay that way. AI apps are offered only
   the allowed tools (all of them while AI access is off or the app isn't running, since many ask once), and calls are
-  checked anyway. Deletes take one item, and the AI must give its exact name; `delete_project` makes a backup first (or
+  checked anyway. The helper asks every 5 s which tools are allowed and sends `tools/list_changed` when that changes; not every
+  AI app listens. If the pipe can't be made, `keep_listening()` retries and the page shows why (`ai-listener`). Deletes take one item, and the AI must give its exact name; `delete_project` makes a backup first (or
   reuses one from the last hour if nothing in the project changed since) and its Undo puts back a full copy (`copyProject()` / `restoreProject()`).
   Ready-made prompts (`PROMPTS`, mcp.rs) are fixed text. Every change goes through `recordAiChange()`
   (`aiActivity.svelte.ts`): listed in Settings › AI access › Recent AI changes (last 200, kept in `localStorage`; Restore and Delete all data clear it) with Undo until the app closes,
