@@ -388,7 +388,6 @@ SPA mode: `src/routes/+layout.ts` sets `ssr = false`, adapter-static with `fallb
 
 ## Notes
 
-- The Rust crate is still named `client-tracker` (`client_tracker_lib`) from the original
-  scaffold. That's harmless; renaming it is optional and unrelated to the data folder. The exe is
-  `MilestoneSpace.exe` (`mainBinaryName` in tauri.conf.json); installs before that have `client-tracker.exe`.
+- The Rust crate is `milestonespace` (`milestonespace_lib`); until 0.4 it was `client-tracker`. The exe is
+  `MilestoneSpace.exe` (`mainBinaryName` in tauri.conf.json); old installs have `client-tracker.exe`.
 - Windows: the Bash tool is Git Bash, PowerShell is also available.

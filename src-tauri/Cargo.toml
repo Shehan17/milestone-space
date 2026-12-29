@@ -1,5 +1,5 @@
 [package]
-name = "client-tracker"
+name = "milestonespace"
 version = "0.4.0-beta.1"
 description = "A Tauri App"
 authors = ["you"]
@@ -12,7 +12,7 @@ license = "GPL-3.0-or-later"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "client_tracker_lib"
+name = "milestonespace_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

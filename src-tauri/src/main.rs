@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    client_tracker_lib::run()
+    milestonespace_lib::run()
 }
